@@ -509,13 +509,75 @@ function mostrarPP($datos)
 }
 
 
+function responderErrorDetalleControl(int $status, string $mensaje): void
+{
+	header('Content-Type: application/json; charset=utf-8');
+	http_response_code($status);
+	echo json_encode(['ok' => false, 'error' => $mensaje]);
+	exit;
+}
+
+function obtenerIdControlDetalleAutorizado($datos): int
+{
+	if (!isset($datos[0]) || !is_string($datos[0]) || !esHashIdValido($datos[0])) {
+		responderErrorDetalleControl(409, 'Identificador inválido.');
+		return 0;
+	}
+
+	if (session_status() !== PHP_SESSION_ACTIVE) {
+		session_start();
+	}
+	$idUsuario = $_SESSION['id_usuario'] ?? null;
+	$idRol = $_SESSION['id_rol'] ?? null;
+	if ((!is_int($idUsuario) && !is_string($idUsuario)) || !ctype_digit((string)$idUsuario)
+		|| (int)$idUsuario <= 0
+		|| (!is_int($idRol) && !is_string($idRol)) || !ctype_digit((string)$idRol)
+		|| (int)$idRol <= 0) {
+		responderErrorDetalleControl(403, 'No tiene autorización para consultar este control.');
+		return 0;
+	}
+
+	try {
+		$idControl = (int)unhashId($datos[0]);
+		if (!empty($_SESSION['id_personal'])) {
+			$modeloInicio = new ModeloInicio();
+			$modeloInicio->setIdPersonal((int)$_SESSION['id_personal']);
+			$cargo = $modeloInicio->comprobarCargo();
+			if (!is_int($cargo) || !in_array($cargo, [0, 1], true)) {
+				error_log('No se pudo validar el cargo para consultar un control: ' . (is_string($cargo) ? $cargo : 'resultado inesperado'));
+				responderErrorDetalleControl(403, 'No tiene autorización para consultar este control.');
+				return 0;
+			}
+
+			if ($cargo === 1) {
+				$modeloControl = new ModeloControl();
+				if (!$modeloControl->usuarioEsPropietarioDelControl($idControl, (int)$idUsuario)) {
+					responderErrorDetalleControl(403, 'No tiene autorización para consultar este control.');
+					return 0;
+				}
+			}
+		}
+
+		return $idControl;
+	} catch (\InvalidArgumentException $e) {
+		error_log('Identificador no válido al consultar un control: ' . $e->getMessage());
+		responderErrorDetalleControl(409, 'Identificador inválido.');
+		return 0;
+	} catch (\PDOException $e) {
+		error_log('Error SQL al validar acceso al detalle del control: ' . $e->getMessage());
+		responderErrorDetalleControl(409, 'No se pudo validar el control solicitado.');
+		return 0;
+	}
+}
+
 // mostrar síntomas de pacientes 
 function mostrarSPAll($datos)
 {
+	$idControl = obtenerIdControlDetalleAutorizado($datos);
 	$modeloControl = new ModeloControl();
 	$sanetizar = new ModeloSanetizarJSON();
 	$sanetizar->setHashKeys(['id_sintomas', 'id_control']);
-	$modeloControl->setIdControl(unhashId($datos[0]));
+	$modeloControl->setIdControl($idControl);
 
 	$respuestaS = $sanetizar->sanitizeRecursive($modeloControl->mostrarSintomasPaId());
 	echo json_encode($respuestaS);
@@ -523,10 +585,11 @@ function mostrarSPAll($datos)
 // mostrar patología de pacientes
 function mostrarPPAll($datos)
 {
+	$idControl = obtenerIdControlDetalleAutorizado($datos);
 	$modeloControl = new ModeloControl();
 	$sanetizar = new ModeloSanetizarJSON();
 	$sanetizar->setHashKeys(['id_patologia', 'id_control']);
-	$modeloControl->setIdControl(unhashId($datos[0]));
+	$modeloControl->setIdControl($idControl);
 
 	$registradosP = $sanetizar->sanitizeRecursive($modeloControl->mostrarPatologiaP());
 	echo json_encode($registradosP);

@@ -17,6 +17,31 @@ class ControlValidacionTest extends TestCase
         $this->assertSame('Tomar medicamento diario', $modelo->getIndicaciones());
     }
 
+    public function testLimitaCamposTextualesClinicos(): void
+    {
+        $modelo = new ModeloControl();
+        $maximo = str_repeat('D', 10000);
+
+        $modelo->setHistorial($maximo);
+        $modelo->setDiagnostico($maximo);
+        $modelo->setIndicaciones($maximo);
+
+        $this->assertSame($maximo, $modelo->getHistorial());
+        $this->assertSame($maximo, $modelo->getDiagnostico());
+        $this->assertSame($maximo, $modelo->getIndicaciones());
+        $this->assertInvalid(fn() => $modelo->setHistorial($maximo . 'D'));
+        $this->assertInvalid(fn() => $modelo->setDiagnostico($maximo . 'D'));
+        $this->assertInvalid(fn() => $modelo->setIndicaciones($maximo . 'D'));
+    }
+
+    public function testRechazaIDsClinicosDuplicados(): void
+    {
+        $modelo = new ModeloControl();
+
+        $this->assertInvalid(fn() => $modelo->setSintomas([8, '8']));
+        $this->assertInvalid(fn() => $modelo->setPatologias([2, '2']));
+    }
+
     public function testRechazaHistorialConCaracteresNoPermitidos(): void
     {
         $modelo = new ModeloControl();

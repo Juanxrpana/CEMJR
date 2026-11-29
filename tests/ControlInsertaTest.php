@@ -57,4 +57,36 @@ class ControlInsertaTest extends TestCase
             'SELECT COUNT(*) FROM bd.patologiadepaciente WHERE id_paciente = ' . $this->idPacienteCreado . ' AND id_patologia = 2'
         )->fetchColumn());
     }
+
+    public function testRechazaSintomaInexistenteSinInsertarRelacionesParciales(): void
+    {
+        $this->idPacienteCreado = $this->crearPacienteSintetico();
+        $idSintomaInexistente = (int)$this->db->query(
+            'SELECT COALESCE(MAX(id_sintomas), 0) + 1 FROM bd.sintomas'
+        )->fetchColumn();
+        $idPatologiaActiva = (int)$this->db->query(
+            "SELECT id_patologia FROM bd.patologia WHERE estado = 'ACT' ORDER BY id_patologia LIMIT 1"
+        )->fetchColumn();
+
+        $this->modelo->setIdUsuario(1);
+        $this->modelo->setIdPaciente($this->idPacienteCreado);
+        $this->modelo->setHistorial('Paciente refiere sintomas leves');
+        $this->modelo->setDiagnostico('Diagnostico de prueba automatizada');
+        $this->modelo->setIndicaciones('Reposo y control en una semana');
+        $this->modelo->setFechaRegreso((new DateTimeImmutable('tomorrow'))->format('Y-m-d'));
+        $this->modelo->setSeveridad('LEVE');
+        $this->modelo->setNota('');
+        $this->modelo->setSintomas([$idSintomaInexistente]);
+        $this->modelo->setPatologias([$idPatologiaActiva]);
+
+        $resultado = $this->modelo->insertControl(1);
+
+        $this->assertSame('La selección de síntoma no existe o está inactiva.', $resultado);
+        $this->assertSame(0, (int)$this->db->query(
+            'SELECT COUNT(*) FROM bd.control WHERE id_paciente = ' . $this->idPacienteCreado
+        )->fetchColumn());
+        $this->assertSame(0, (int)$this->db->query(
+            'SELECT COUNT(*) FROM bd.patologiadepaciente WHERE id_paciente = ' . $this->idPacienteCreado
+        )->fetchColumn());
+    }
 }

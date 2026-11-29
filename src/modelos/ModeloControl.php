@@ -6,6 +6,7 @@ use App\modelos\ModelBase;
 
 class ModeloControl extends ModelBase
 {
+	private const MAX_CAMPOS_TEXT = 10000;
 	private $historial, $id_control, $diagnostico, $sintomas, $indicaciones, $fechaRegreso, $patologias, $nota, $severidad, $cedula, $id_usuario, $nacionalidad, $id_paciente;
 
 	public function __construct($dbSystem = true)
@@ -216,12 +217,31 @@ class ModeloControl extends ModelBase
 		return $this->search($data);
 	}
 
+	public function usuarioEsPropietarioDelControl(int $idControl, int $idUsuario): bool
+	{
+		$this->setSQL("SELECT id_control FROM control WHERE id_control = :id_control AND id_usuario = :id_usuario");
+		return !empty($this->search([
+			'id_control' => $idControl,
+			'id_usuario' => $idUsuario,
+		], false));
+	}
+
 	public function mostrarPatologiaP()
 	{
 		$data = ['idControl' => $this->getIdControl()];
 		$sql  = "SELECT pat.id_patologia, pat.nombre_patologia FROM control c INNER JOIN paciente p ON c.id_paciente = p.id_paciente INNER JOIN patologiadepaciente pdp ON p.id_paciente = pdp.id_paciente INNER JOIN patologia pat ON pdp.id_patologia = pat.id_patologia WHERE c.id_control = :idControl AND pdp.fecha_registro = c.fecha_control ORDER BY c.fecha_control ASC";
 		$this->setSQL($sql);
 		return $this->search($data);
+	}
+
+	private function validarCatalogoActivo(array $ids, string $tabla, string $columna, string $nombre): void
+	{
+		foreach ($ids as $id) {
+			$this->setSQL("SELECT {$columna} FROM {$tabla} WHERE {$columna} = :id AND estado = 'ACT' FOR UPDATE");
+			if (empty($this->search(['id' => (int)$id], false))) {
+				throw new \InvalidArgumentException("La selección de {$nombre} no existe o está inactiva.");
+			}
+		}
 	}
 
 	public function mostrarPatologiaC()
@@ -268,6 +288,13 @@ class ModeloControl extends ModelBase
 				(array)$this->getPatologias(),
 				fn($p) => $p !== null && $p !== ''
 			)));
+			$sintomas = array_values(array_filter(
+				(array)$this->getSintomas(),
+				fn($s) => $s !== null && $s !== ''
+			));
+			$this->validarCatalogoActivo($patologias, 'patologia', 'id_patologia', 'patología');
+			$this->validarCatalogoActivo($sintomas, 'sintomas', 'id_sintomas', 'síntoma');
+
 			if (!empty($patologias)) {
 				foreach ($patologias as $patologia) {
 					$data = [
@@ -297,7 +324,6 @@ class ModeloControl extends ModelBase
 			$this->setSQL($sql);
 			$idControl = $this->create($data);
 
-			$sintomas = array_filter((array)$this->getSintomas(), fn($s) => $s !== null && $s !== '');
 			if (!empty($sintomas)) {
 				foreach ($sintomas as $sintoma) {
 					$data = ['sintoma' => $sintoma, 'idControl' => $idControl];
@@ -309,11 +335,28 @@ class ModeloControl extends ModelBase
 
 			$this->commit();
 			return ["exito"];
+		} catch (\InvalidArgumentException $e) {
+			if ($transaccionActiva) {
+				$this->rollBack();
+			}
+			return $e->getMessage();
+		} catch (\PDOException $e) {
+			if ($transaccionActiva) {
+				$this->rollBack();
+			}
+			error_log("Error SQL al guardar el control: " . $e->getMessage());
+			return 'Error al guardar el control.';
 		} catch (\Exception $e) {
 			if ($transaccionActiva) {
 				$this->rollBack();
 			}
 			return $e->getMessage();
+		} catch (\Throwable $e) {
+			if ($transaccionActiva) {
+				$this->rollBack();
+			}
+			error_log("Error inesperado al guardar el control: " . $e->getMessage());
+			return 'Error al guardar el control.';
 		}
 	}
 
@@ -341,6 +384,9 @@ class ModeloControl extends ModelBase
 			$this->update($data, $this->getIdControl());
 
 			return ["exito"];
+		} catch (\PDOException $e) {
+			error_log("Error SQL al editar el control: " . $e->getMessage());
+			return 'Error al editar el control.';
 		} catch (\Exception $e) {
 			return $e->getMessage();
 		}
@@ -493,6 +539,9 @@ class ModeloControl extends ModelBase
 
 	public function setHistorial($historial)
 	{
+		if (!is_string($historial) || mb_strlen($historial) > self::MAX_CAMPOS_TEXT) {
+			throw new \InvalidArgumentException("Los campos del control superan el límite permitido.");
+		}
 		// Se permiten signos de puntuación básicos para que el médico pueda
 		// redactar el historial con comas, puntos, paréntesis, etc.
 		if (!preg_match("~^[A-Za-z0-9áéíóúÁÉÍÓÚñÑ\s.,;:()/%°#\-]{8,}$~u", (string)$historial)) {
@@ -503,6 +552,9 @@ class ModeloControl extends ModelBase
 
 	public function setDiagnostico($diagnostico)
 	{
+		if (!is_string($diagnostico) || mb_strlen($diagnostico) > self::MAX_CAMPOS_TEXT) {
+			throw new \InvalidArgumentException("Los campos del control superan el límite permitido.");
+		}
 		if (!preg_match("~^[A-ZÁÉÍÓÚÑ][A-Za-záéíóúñ0-9\s,.;:()/%°#\-¿?¡!\"'\n\r]{7,}$~u", (string)$diagnostico)) {
 			throw new \InvalidArgumentException("El diagnóstico debe iniciar con mayúscula y tener al menos 8 caracteres (se permiten signos de puntuación básicos).");
 		}
@@ -518,15 +570,22 @@ class ModeloControl extends ModelBase
 			if ($sintoma === null || $sintoma === '') {
 				continue; // el controlador manda [null] cuando no se marca ningún check
 			}
-			if (!preg_match("/^[0-9]+$/", (string)$sintoma) || (int)$sintoma <= 0) {
+			if ((!is_int($sintoma) && !is_string($sintoma)) || !preg_match("/^[0-9]+$/", (string)$sintoma) || (int)$sintoma <= 0) {
 				throw new \InvalidArgumentException("Síntoma seleccionado inválido.");
 			}
+		}
+		$ids = array_values(array_filter($sintomas, fn($s) => $s !== null && $s !== ''));
+		if (count($ids) !== count(array_unique(array_map('intval', $ids)))) {
+			throw new \InvalidArgumentException("No se permiten síntomas duplicados.");
 		}
 		$this->sintomas = $sintomas;
 	}
 
 	public function setIndicaciones($indicaciones)
 	{
+		if (!is_string($indicaciones) || mb_strlen($indicaciones) > self::MAX_CAMPOS_TEXT) {
+			throw new \InvalidArgumentException("Los campos del control superan el límite permitido.");
+		}
 		if (!preg_match("~^[A-ZÁÉÍÓÚÑ][A-Za-záéíóúñ0-9\s,.;:()/%°#\-¿?¡!\"'\n\r]{7,}$~u", (string)$indicaciones)) {
 			throw new \InvalidArgumentException("Las indicaciones deben iniciar con mayúscula y tener al menos 8 caracteres (se permiten signos de puntuación básicos).");
 		}
@@ -556,9 +615,13 @@ class ModeloControl extends ModelBase
 			if ($patologia === null || $patologia === '') {
 				continue; // el controlador manda [null] cuando no se marca ningún check
 			}
-			if (!preg_match("/^[0-9]+$/", (string)$patologia) || (int)$patologia <= 0) {
+			if ((!is_int($patologia) && !is_string($patologia)) || !preg_match("/^[0-9]+$/", (string)$patologia) || (int)$patologia <= 0) {
 				throw new \InvalidArgumentException("Patología seleccionada inválida.");
 			}
+		}
+		$ids = array_values(array_filter($patologias, fn($p) => $p !== null && $p !== ''));
+		if (count($ids) !== count(array_unique(array_map('intval', $ids)))) {
+			throw new \InvalidArgumentException("No se permiten patologías duplicadas.");
 		}
 		$this->patologias = $patologias;
 	}

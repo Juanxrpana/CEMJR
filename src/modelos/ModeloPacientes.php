@@ -185,6 +185,9 @@ class ModeloPacientes extends ModelBase
 			$this->create($data);
 
 			return ['exito', $data];
+		} catch (\PDOException $e) {
+			error_log("Error SQL al guardar paciente: " . $e->getMessage());
+			return 'Error al guardar el paciente.';
 		} catch (\Exception $e) {
 			return $e->getMessage();
 		}
