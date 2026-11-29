@@ -81,6 +81,11 @@ class ModeloSintomas extends ModelBase
                 'nombre' => $this->getNombre(),
                 'estado' => 'ACT'
             ];
+            $this->setSQL('SELECT id_sintomas FROM sintomas WHERE nombre = :nombre LIMIT 1');
+            if (!empty($this->search(['nombre' => $this->getNombre()], false))) {
+                throw new \InvalidArgumentException('El síntoma ya está registrado.');
+            }
+
             $sql = 'INSERT INTO sintomas(id_sintomas, nombre, estado) VALUES (null,:nombre,:estado);';
             $this->setSQL($sql);
             $this->create($data);
@@ -150,8 +155,8 @@ class ModeloSintomas extends ModelBase
         if (!is_string($nombre) || mb_strlen($nombre) > 25) {
             throw new \InvalidArgumentException("El nombre no puede superar los 25 caracteres.");
         }
-        if (!preg_match("/^[a-zA-ZáéíóúÁÉÍÓÚñÑ\s]{2,50}$/", $nombre)) {
-            throw new \InvalidArgumentException("El Nombre debe contener solo letras ademas iniciar con una letra mayúscula y tenga al menos 3 caracteres");
+        if (!preg_match("/^[A-ZÁÉÍÓÚÑ][a-zA-ZáéíóúÁÉÍÓÚñÑ\s]{2,24}$/", $nombre)) {
+            throw new \InvalidArgumentException("El nombre debe iniciar con mayúscula y contener entre 3 y 25 letras.");
         }
         $this->nombre = $nombre;
     }

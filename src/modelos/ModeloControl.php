@@ -49,7 +49,13 @@ class ModeloControl extends ModelBase
 
 	public function mostrarDoctor()
 	{
-		$sql = 'SELECT c.id_categoria, c.nombre AS categoria, sm.id_servicioMedico, ps.personal_id_personal, u.id_usuario, p.nombre AS nombredoc, p.apellido as apellidodoc, sm.precio FROM serviciomedico sm INNER JOIN personal_has_serviciomedico ps ON ps.serviciomedico_id_servicioMedico = sm.id_servicioMedico INNER JOIN personal p ON ps.personal_id_personal = p.id_personal INNER JOIN segurity.usuario u ON p.usuario = u.id_usuario INNER JOIN categoria_servicio c ON c.id_categoria = sm.id_categoria WHERE sm.estado = "ACT" GROUP BY p.nombre';
+		$sql = 'SELECT DISTINCT p.id_personal AS personal_id_personal, u.id_usuario, p.nombre AS nombredoc, p.apellido AS apellidodoc
+				FROM serviciomedico sm
+				INNER JOIN personal_has_serviciomedico ps ON ps.serviciomedico_id_servicioMedico = sm.id_servicioMedico
+				INNER JOIN personal p ON ps.personal_id_personal = p.id_personal
+				INNER JOIN segurity.usuario u ON p.usuario = u.id_usuario
+				WHERE sm.estado = "ACT"
+				ORDER BY p.id_personal';
 		$this->setSQL($sql);
 		return $this->read();
 	}

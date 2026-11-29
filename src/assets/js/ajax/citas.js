@@ -119,13 +119,13 @@ addEventListener("DOMContentLoaded", function () {
         form,
       );
 
-      if (result?.ok && result.existe) {
+      if (result?.ok && result.data?.existe) {
         ultimaAdvertenciaDuplicada = clave;
-        const doctor = result.doctor
-          ? `el Dr. ${result.doctor}`
+        const doctor = result.data.doctor
+          ? `el Dr. ${result.data.doctor}`
           : "el doctor seleccionado";
-        const hora = result.hora
-          ? convertirHora(result.hora)
+        const hora = result.data.hora
+          ? convertirHora(result.data.hora)
           : "la hora registrada";
         const texto = `Este paciente ya tiene una cita con ${doctor} el mismo día a las ${hora}.`;
         mostrarAvisoCitaDuplicada(texto);
@@ -165,15 +165,16 @@ addEventListener("DOMContentLoaded", function () {
         // sesión vencida, etc.) se entraba a la rama "encontrado" y se
         // guardaba la cadena "undefined" en el campo oculto. El servidor no
         // podía descifrarla y respondía "No se pudo validar la selección".
-        const idRecibido = result ? result.id_paciente : null;
+        const paciente = result?.ok ? result.data : null;
+        const idRecibido = paciente?.id_paciente;
         const tieneIdValido =
           idRecibido !== undefined &&
           idRecibido !== null &&
           /^[a-zA-Z0-9]{4,}$/.test(String(idRecibido));
 
         if (tieneIdValido) {
-          inputPaciente.value = result.nombre + " " + result.apellido;
-          inputTelefono.value = result.telefono;
+          inputPaciente.value = paciente.nombre + " " + paciente.apellido;
+          inputTelefono.value = paciente.telefono;
           inputIdPaciente.value = idRecibido;
           [addClass, removeClass] = ["valido", "invalido"];
           divDataPaciente.classList.remove("d-none");
@@ -193,7 +194,7 @@ addEventListener("DOMContentLoaded", function () {
 
           // Si la consulta no llegó a completarse se explica por qué, en
           // lugar de dejar que el fallo aparezca más adelante al apartar
-          if (result && result.error && !result.nombre) {
+          if (result && result.error && !paciente) {
             alertError("No se pudo buscar el paciente", result.error);
           }
         }
@@ -214,10 +215,14 @@ addEventListener("DOMContentLoaded", function () {
         "GET",
       );
       console.log(result);
+      const servicios = result?.ok ? result.data : null;
+      if (!Array.isArray(servicios)) {
+        throw new Error(result?.error || "No se pudo consultar los servicios médicos.");
+      }
       let html = `<option class="option-select-background" selected="" disabled value="">Seleccionar Servicio médico</option>`;
 
-      if (result.length > 0) {
-        result.forEach((res) => {
+      if (servicios.length > 0) {
+        servicios.forEach((res) => {
           html += `<option class="option-select-background"  value="${res.id_categoria}">${res.nombre}</option>`;
         });
       }
@@ -237,9 +242,13 @@ addEventListener("DOMContentLoaded", function () {
         `/Citas/mostrarDoctoresCita/${id}`,
         "GET",
       );
+      const doctores = result?.ok ? result.data : null;
+      if (!Array.isArray(doctores)) {
+        throw new Error(result?.error || "No se pudo consultar los doctores.");
+      }
       let html = "";
-      if (result.length > 0) {
-        result.forEach((res, index) => {
+      if (doctores.length > 0) {
+        doctores.forEach((res, index) => {
           // El id debe ser único: si todos los radios comparten id, el label
           // siempre activa el primer doctor y el resto no se puede seleccionar.
           const radioId = `doctorCita${index}`;
@@ -288,18 +297,19 @@ addEventListener("DOMContentLoaded", function () {
         `/Citas/mostrarHorario/${id}`,
         "GET",
       );
-      if (!Array.isArray(result)) {
+      const horarios = result?.ok ? result.data : null;
+      if (!Array.isArray(horarios)) {
         throw new TypeError("La respuesta de horarios no tiene un formato válido.");
       }
 
       diasLaborablesDoctor = new Set();
-      if (result.length > 0) {
+      if (horarios.length > 0) {
         const scheduleUtils = window.doctorScheduleUtils;
         if (!scheduleUtils || typeof window.renderDoctorSchedules !== "function") {
           throw new Error("No se pudo inicializar la visualización de horarios.");
         }
 
-        result.forEach((horario) => {
+        horarios.forEach((horario) => {
           if (
             !scheduleUtils.convertirHora(horario.horaDeEntrada) ||
             !scheduleUtils.convertirHora(horario.horaDeSalida)
@@ -323,7 +333,7 @@ addEventListener("DOMContentLoaded", function () {
         divFecha.classList.add("d-none");
         divHorarios.classList.remove("d-none");
       }
-      window.renderDoctorSchedules(accordionBodyHorario, result);
+      window.renderDoctorSchedules(accordionBodyHorario, horarios);
 
       // El nombre del doctor seleccionado sale del radio marcado. Antes se
       // guardaba en la variable global durante el forEach de doctores, así que
@@ -481,15 +491,16 @@ addEventListener("DOMContentLoaded", function () {
         "GET",
       );
       console.log(result);
+      const horarios = result?.ok ? result.data : null;
 
       let html = "";
 
-      if (!Array.isArray(result) || result.length < 2) {
+      if (!Array.isArray(horarios) || horarios.length < 2) {
         accordionBodyDisp.innerHTML = "";
         return;
       }
 
-      const [horasDeTrabajo, horasOcupadas] = result;
+      const [horasDeTrabajo, horasOcupadas] = horarios;
 
       // Los horarios pueden venir como arreglo de arreglos o plano, .flat() normaliza ambos
       const horasTrabajo = (Array.isArray(horasDeTrabajo) ? horasDeTrabajo : []).flat();

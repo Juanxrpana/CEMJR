@@ -8,6 +8,31 @@ use App\modelos\ModeloInicio;
 use App\modelos\ModeloPacientes;
 use App\modelos\ModeloSanetizarJSON;
 
+function responderJsonControl($datos): void
+{
+	header('Content-Type: application/json; charset=utf-8');
+	print json_encode($datos);
+}
+
+function leerPaginacionDataTablesControl(): array
+{
+	$inicio = $_GET['start'] ?? '0';
+	$limite = $_GET['length'] ?? '10';
+	foreach (['start' => $inicio, 'length' => $limite] as $campo => $valor) {
+		if ((!is_string($valor) && !is_int($valor)) || !preg_match('/^\d+$/', (string)$valor)) {
+			throw new InvalidArgumentException("El parámetro $campo no es válido.");
+		}
+	}
+
+	$inicio = (int)$inicio;
+	$limite = (int)$limite;
+	if ($inicio > 100000 || $limite < 1 || $limite > 100) {
+		throw new InvalidArgumentException('La paginación solicitada está fuera de los límites permitidos.');
+	}
+
+	return [$inicio, $limite];
+}
+
 function control($parametro)
 {
 	$modeloInicio = new ModeloInicio();
@@ -31,13 +56,18 @@ function returnSistomasPaciente()
 
 	if (empty($_GET)) {
 		http_response_code(409);
-		echo json_encode(['ok' => false, 'error' => "Error al realizar la petición :("]);
+		responderJsonControl(['ok' => false, 'error' => "Error al realizar la petición :("]);
 		exit;
 	}
 
-	$draw = isset($_GET['draw']) ? (int)$_GET['draw'] : 1;
-	$inicio = isset($_GET['start']) ? (int)$_GET['start'] : 0;
-	$limite = isset($_GET['length']) ? (int)$_GET['length'] : 10;
+	try {
+		[$inicio, $limite] = leerPaginacionDataTablesControl();
+	} catch (InvalidArgumentException $e) {
+		http_response_code(409);
+		responderJsonControl(['ok' => false, 'error' => $e->getMessage()]);
+		exit;
+	}
+	$draw = isset($_GET['draw']) && is_scalar($_GET['draw']) ? (int)$_GET['draw'] : 1;
 	$buscar = isset($_GET['search']['value']) ? $_GET['search']['value'] : '';
 
 	// Mapeo estricto del orden visual de las columnas en el JS de Citas
@@ -62,7 +92,7 @@ function returnSistomasPaciente()
 	$totalRegistros = $modeloSintomas->contarTotalSintomas('ACT');
 	$totalFiltrados = !empty($buscar) ? $modeloSintomas->contarTotalSintomas('ACT', $buscar) : $totalRegistros;
 
-	echo json_encode([
+	responderJsonControl([
 		"draw"            => $draw,
 		"recordsTotal"    => (int)$totalRegistros,
 		"recordsFiltered" => (int)$totalFiltrados,
@@ -75,27 +105,27 @@ function returnPatologiasPaciente()
 {
 	$modeloPatologia = new ModeloPatologia();
 	$sanetizar = new ModeloSanetizarJSON();
-	$sanetizar->setHashKeys(['id_patologia', 'id_control', 'id_paciente']);
+	$sanetizar->setHashKeys(['id_patologia', 'id_control', 'id_paciente', 'id_patologiaDePaciente']);
 	$data = $sanetizar->sanitizeRecursive($modeloPatologia->mostrarPatologias());
-	echo json_encode($data);
+	responderJsonControl($data);
 }
 
 function returnPatologiasPacienteId()
 {
 	$modeloPatologia = new ModeloControl();
 	$sanetizar = new ModeloSanetizarJSON();
-	$sanetizar->setHashKeys(['id_patologia', 'id_control', 'id_paciente']);
+	$sanetizar->setHashKeys(['id_patologia', 'id_control', 'id_paciente', 'id_patologiaDePaciente']);
 	$data = $sanetizar->sanitizeRecursive($modeloPatologia->mostrarPatologiaC());
-	echo json_encode($data);
+	responderJsonControl($data);
 }
 
 function returnDoctores()
 {
 	$modeloControl = new ModeloControl();
 	$sanetizar = new ModeloSanetizarJSON();
-	$sanetizar->setHashKeys(['id_categoria', 'id_servicioMedico', 'id_personal', 'id_usuario']);
+	$sanetizar->setHashKeys(['id_categoria', 'id_servicioMedico', 'id_personal', 'personal_id_personal', 'id_usuario']);
 	$data = $sanetizar->sanitizeRecursive($modeloControl->mostrarDoctor());
-	echo json_encode($data);
+	responderJsonControl($data);
 }
 
 // Devuelve los días laborables del doctor de la última cita del paciente.
@@ -105,15 +135,15 @@ function horarioUltimaCitaPaciente($datos)
 		$cedula = $datos[0] ?? '';
 		if (!preg_match("/^[1-9][0-9]{6,7}(-R[0-9]{1,2})?$/", (string)$cedula)) {
 			http_response_code(409);
-			echo json_encode(['ok' => false, 'error' => 'Cédula inválida.']);
+			responderJsonControl(['ok' => false, 'error' => 'Cédula inválida.']);
 			exit;
 		}
 
 		$modeloControl = new ModeloControl();
-		echo json_encode($modeloControl->horarioUltimaCitaPaciente($cedula));
+		responderJsonControl($modeloControl->horarioUltimaCitaPaciente($cedula));
 	} catch (\Throwable $e) {
 		http_response_code(409);
-		echo json_encode(['ok' => false, 'error' => 'No se pudo consultar el horario del doctor.']);
+		responderJsonControl(['ok' => false, 'error' => 'No se pudo consultar el horario del doctor.']);
 	}
 }
 
@@ -121,13 +151,18 @@ function listPacientesJS()
 {
 	if (empty($_GET)) {
 		http_response_code(409);
-		echo json_encode(['ok' => false, 'error' => "Error al realizar la petición :("]);
+		responderJsonControl(['ok' => false, 'error' => "Error al realizar la petición :("]);
 		exit;
 	}
 
-	$draw = isset($_GET['draw']) ? (int)$_GET['draw'] : 1;
-	$inicio = isset($_GET['start']) ? (int)$_GET['start'] : 0;
-	$limite = isset($_GET['length']) ? (int)$_GET['length'] : 10;
+	try {
+		[$inicio, $limite] = leerPaginacionDataTablesControl();
+	} catch (InvalidArgumentException $e) {
+		http_response_code(409);
+		responderJsonControl(['ok' => false, 'error' => $e->getMessage()]);
+		exit;
+	}
+	$draw = isset($_GET['draw']) && is_scalar($_GET['draw']) ? (int)$_GET['draw'] : 1;
 	$buscar = isset($_GET['search']['value']) ? $_GET['search']['value'] : '';
 
 	// Mapeo estricto del orden visual de las columnas en el JS de Citas
@@ -151,7 +186,7 @@ function listPacientesJS()
 	$totalRegistros = $modeloPaciente->contarTotalPacientes('ACT');
 	$totalFiltrados = !empty($buscar) ? $modeloPaciente->contarTotalPacientes('ACT', $buscar) : $totalRegistros;
 
-	echo json_encode([
+	responderJsonControl([
 		"draw"            => $draw,
 		"recordsTotal"    => (int)$totalRegistros,
 		"recordsFiltered" => (int)$totalFiltrados,
@@ -165,7 +200,7 @@ function mostrarBusquedaPacientesJS($datos)
 	try {
 		if (!isset($datos[0]) || !isset($datos[1])) {
 			http_response_code(409);
-			echo json_encode(['ok' => false, 'error' => "Faltan datos (nacionalidad y cédula)."]);
+			responderJsonControl(['ok' => false, 'error' => "Faltan datos (nacionalidad y cédula)."]);
 			exit;
 		}
 
@@ -177,10 +212,10 @@ function mostrarBusquedaPacientesJS($datos)
 
 		$respuesta = $modeloControl->buscarPacientes();
 		$data = $sanetizar->sanitizeRecursive($respuesta);
-		echo json_encode($data);
+		responderJsonControl($data);
 	} catch (InvalidArgumentException $e) {
 		http_response_code(409);
-		echo json_encode(['ok' => false, 'error' => $e->getMessage()]);
+		responderJsonControl(['ok' => false, 'error' => $e->getMessage()]);
 		exit;
 	}
 }
@@ -190,7 +225,7 @@ function mostrarControlPacientesJS($datos)
 	try {
 		if (!isset($datos[0]) || $datos[0] === '') {
 			http_response_code(409);
-			echo json_encode(['ok' => false, 'error' => "Falta la cedula del paciente."]);
+			responderJsonControl(['ok' => false, 'error' => "Falta la cedula del paciente."]);
 			exit;
 		}
 
@@ -199,7 +234,7 @@ function mostrarControlPacientesJS($datos)
 		$modeloPatologia = new ModeloPatologia();
 		$modeloInicio = new ModeloInicio();
 		$sanetizar = new ModeloSanetizarJSON();
-		$sanetizar->setHashKeys(['id_sintomas', 'id_patologia', 'id_control', 'id_paciente', 'id_usuario']);
+		$sanetizar->setHashKeys(['id_sintomas', 'id_patologia', 'id_control', 'id_paciente', 'id_usuario', 'id_patologiaDePaciente']);
 
 		// verifica si la sesión esta activa.
 		if (session_status() !== PHP_SESSION_ACTIVE) {
@@ -225,7 +260,7 @@ function mostrarControlPacientesJS($datos)
 
 			// este array tiene tres valores de tres funciones en el modelo
 			$arrayPSS = [$respuestaP, $sintomas, $registradosP, $patologias];
-			echo json_encode($arrayPSS);
+			responderJsonControl($arrayPSS);
 			// uno es doctor
 		} else if ($validacionCargo == 1) {
 			// devuelve solo los datos del paciente atendido por el mismo doctor que inicio sesión(Usuario)
@@ -235,11 +270,11 @@ function mostrarControlPacientesJS($datos)
 
 			// este array tiene tres valores de tres funciones en el modelo
 			$arrayPSS = [$respuesta, $sintomas, $registradosP, $patologias];
-			echo json_encode($arrayPSS);
+			responderJsonControl($arrayPSS);
 		}
 	} catch (InvalidArgumentException $e) {
 		http_response_code(409);
-		echo json_encode(['ok' => false, 'error' => $e->getMessage()]);
+		responderJsonControl(['ok' => false, 'error' => $e->getMessage()]);
 		exit;
 	}
 }
@@ -249,7 +284,7 @@ function mostrarPacienteJS($datos)
 	try {
 		if (!isset($datos[0]) || !isset($datos[1])) {
 			http_response_code(409);
-			echo json_encode(['ok' => false, 'error' => "Faltan datos (nacionalidad y cédula)."]);
+			responderJsonControl(['ok' => false, 'error' => "Faltan datos (nacionalidad y cédula)."]);
 			exit;
 		}
 
@@ -262,10 +297,10 @@ function mostrarPacienteJS($datos)
 		// me traigo los datos de los pacientes
 		$respuesta = $sanetizar->sanitizeRecursive($modeloControl->mostrarPaciente());
 
-		echo json_encode($respuesta);
+		responderJsonControl($respuesta);
 	} catch (InvalidArgumentException $e) {
 		http_response_code(409);
-		echo json_encode(['ok' => false, 'error' => $e->getMessage()]);
+		responderJsonControl(['ok' => false, 'error' => $e->getMessage()]);
 		exit;
 	}
 }
@@ -274,7 +309,7 @@ function insertarControl()
 {
 	if (empty($_POST)) {
 		http_response_code(409);
-		echo json_encode(['ok' => false, 'error' => "Error al realizar la peticion :("]);
+		responderJsonControl(['ok' => false, 'error' => "Error al realizar la peticion :("]);
 		exit;
 	}
 	try {
@@ -284,7 +319,7 @@ function insertarControl()
 
 		if (empty($_SESSION['csrf_token']) || empty($csrf_token) || !hash_equals($_SESSION['csrf_token'], $csrf_token)) {
 			http_response_code(403);
-			echo json_encode(['ok' => false, 'error' => 'Token CSRF inválido']);
+			responderJsonControl(['ok' => false, 'error' => 'Token CSRF inválido']);
 			exit;
 		}
 
@@ -299,13 +334,13 @@ function insertarControl()
 		foreach ($requeridos as $campo) {
 			if (!isset($_POST[$campo]) || ($_POST[$campo] === '' && $campo !== 'nota')) {
 				http_response_code(409);
-				echo json_encode(['ok' => false, 'error' => 'Faltan datos obligatorios del control.']);
+				responderJsonControl(['ok' => false, 'error' => 'Faltan datos obligatorios del control.']);
 				exit;
 			}
 		}
 		if (!esHashIdValido((string)$_POST['doctor']) || !esHashIdValido((string)$_POST['id_paciente'])) {
 			http_response_code(409);
-			echo json_encode(['ok' => false, 'error' => 'Identificador inválido o manipulado.']);
+			responderJsonControl(['ok' => false, 'error' => 'Identificador inválido o manipulado.']);
 			exit;
 		}
 
@@ -332,7 +367,7 @@ function insertarControl()
 			$modeloBitacora->insertarBitacora($idUsuario);
 			// Se devuelve solo lo que el JS necesita: devolver $_POST completo
 			// filtraba a la respuesta campos internos (p. ej. el token CSRF).
-			echo json_encode([
+			responderJsonControl([
 				'ok' => true,
 				'message' => 'La operación se realizó con éxito',
 				'data' => [
@@ -343,23 +378,23 @@ function insertarControl()
 		} else {
 			if (is_string($registro)) {
 				http_response_code(409);
-				echo json_encode(['ok' => false, 'error' => $registro]);
+				responderJsonControl(['ok' => false, 'error' => $registro]);
 			} else {
 				http_response_code(409);
 				error_log("Error en insertarControl: " . print_r($registro, true));
-				echo json_encode(['ok' => false, 'error' => 'Error al guardar el control.']);
+				responderJsonControl(['ok' => false, 'error' => 'Error al guardar el control.']);
 				exit;
 			}
 			exit;
 		}
 	} catch (InvalidArgumentException $e) {
 		http_response_code(409);
-		echo json_encode(['ok' => false, 'error' => $e->getMessage()]);
+		responderJsonControl(['ok' => false, 'error' => $e->getMessage()]);
 		exit;
 	} catch (\Throwable $e) {
 		error_log("Error inesperado en insertarControl: " . $e->getMessage());
 		http_response_code(409);
-		echo json_encode(['ok' => false, 'error' => 'Error al guardar el control.']);
+		responderJsonControl(['ok' => false, 'error' => 'Error al guardar el control.']);
 		exit;
 	}
 }
@@ -368,7 +403,7 @@ function editarControl()
 {
 	if (empty($_POST)) {
 		http_response_code(409);
-		echo json_encode(['ok' => false, 'error' => "Error al realizar la peticion :("]);
+		responderJsonControl(['ok' => false, 'error' => "Error al realizar la peticion :("]);
 		exit;
 	}
 	try {
@@ -378,7 +413,7 @@ function editarControl()
 
 		if (empty($_SESSION['csrf_token']) || empty($csrf_token) || !hash_equals($_SESSION['csrf_token'], $csrf_token)) {
 			http_response_code(403);
-			echo json_encode(['ok' => false, 'error' => 'Token CSRF inválido']);
+			responderJsonControl(['ok' => false, 'error' => 'Token CSRF inválido']);
 			exit;
 		}
 
@@ -391,13 +426,13 @@ function editarControl()
 		foreach ($requeridos as $campo) {
 			if (!isset($_POST[$campo]) || $_POST[$campo] === '') {
 				http_response_code(409);
-				echo json_encode(['ok' => false, 'error' => 'Faltan datos obligatorios del control.']);
+				responderJsonControl(['ok' => false, 'error' => 'Faltan datos obligatorios del control.']);
 				exit;
 			}
 		}
 		if (!esHashIdValido((string)$_POST['id_control'])) {
 			http_response_code(409);
-			echo json_encode(['ok' => false, 'error' => 'Identificador inválido o manipulado.']);
+			responderJsonControl(['ok' => false, 'error' => 'Identificador inválido o manipulado.']);
 			exit;
 		}
 
@@ -416,7 +451,7 @@ function editarControl()
 			$modeloBitacora->setTabla("control");
 			$modeloBitacora->setActividad("Ha modificado un control medico");
 			$modeloBitacora->insertarBitacora($idUsuario);
-			echo json_encode([
+			responderJsonControl([
 				'ok' => true,
 				'message' => 'La operación se realizó con éxito',
 				'data' => [
@@ -427,23 +462,23 @@ function editarControl()
 		} else {
 			if (is_string($editar)) {
 				http_response_code(409);
-				echo json_encode(['ok' => false, 'error' => $editar]);
+				responderJsonControl(['ok' => false, 'error' => $editar]);
 			} else {
 				http_response_code(409);
 				error_log("Error en editarControl: " . print_r($editar, true));
-				echo json_encode(['ok' => false, 'error' => 'Error al editar el control.']);
+				responderJsonControl(['ok' => false, 'error' => 'Error al editar el control.']);
 				exit;
 			}
 			exit;
 		}
 	} catch (InvalidArgumentException $e) {
 		http_response_code(409);
-		echo json_encode(['ok' => false, 'error' => $e->getMessage()]);
+		responderJsonControl(['ok' => false, 'error' => $e->getMessage()]);
 		exit;
 	} catch (\Throwable $e) {
 		error_log("Error inesperado en editarControl: " . $e->getMessage());
 		http_response_code(409);
-		echo json_encode(['ok' => false, 'error' => 'Error al editar el control.']);
+		responderJsonControl(['ok' => false, 'error' => 'Error al editar el control.']);
 		exit;
 	}
 }
@@ -454,7 +489,7 @@ function mostrarSP($datos)
 	try {
 		if (!isset($datos[0]) || $datos[0] === '') {
 			http_response_code(409);
-			echo json_encode(['ok' => false, 'error' => "Falta la cedula del paciente."]);
+			responderJsonControl(['ok' => false, 'error' => "Falta la cedula del paciente."]);
 			exit;
 		}
 
@@ -466,16 +501,16 @@ function mostrarSP($datos)
 		$modeloControl->setCedula($cedula);
 		$idControl = $modeloControl->mostrarUltimoIdControl();
 		if ($idControl === null) {
-			echo json_encode([]);
+			responderJsonControl([]);
 			exit;
 		}
 		$modeloControl->setIdControl($idControl);
 
 		$respuestaS = $sanetizar->sanitizeRecursive($modeloControl->mostrarSintomasPaId());
-		echo json_encode($respuestaS);
+		responderJsonControl($respuestaS);
 	} catch (InvalidArgumentException $e) {
 		http_response_code(409);
-		echo json_encode(['ok' => false, 'error' => $e->getMessage()]);
+		responderJsonControl(['ok' => false, 'error' => $e->getMessage()]);
 		exit;
 	}
 }
@@ -485,7 +520,7 @@ function mostrarPP($datos)
 	try {
 		if (!isset($datos[0]) || $datos[0] === '') {
 			http_response_code(409);
-			echo json_encode(['ok' => false, 'error' => "Falta la cedula del paciente."]);
+			responderJsonControl(['ok' => false, 'error' => "Falta la cedula del paciente."]);
 			exit;
 		}
 
@@ -500,10 +535,10 @@ function mostrarPP($datos)
 		$modeloControl->setIdControl($id_control);
 
 		$registradosP = $sanetizar->sanitizeRecursive($modeloControl->mostrarPatologiaP());
-		echo json_encode($registradosP);
+		responderJsonControl($registradosP);
 	} catch (InvalidArgumentException $e) {
 		http_response_code(409);
-		echo json_encode(['ok' => false, 'error' => $e->getMessage()]);
+		responderJsonControl(['ok' => false, 'error' => $e->getMessage()]);
 		exit;
 	}
 }
@@ -513,7 +548,7 @@ function responderErrorDetalleControl(int $status, string $mensaje): void
 {
 	header('Content-Type: application/json; charset=utf-8');
 	http_response_code($status);
-	echo json_encode(['ok' => false, 'error' => $mensaje]);
+	responderJsonControl(['ok' => false, 'error' => $mensaje]);
 	exit;
 }
 
@@ -580,7 +615,7 @@ function mostrarSPAll($datos)
 	$modeloControl->setIdControl($idControl);
 
 	$respuestaS = $sanetizar->sanitizeRecursive($modeloControl->mostrarSintomasPaId());
-	echo json_encode($respuestaS);
+	responderJsonControl($respuestaS);
 }
 // mostrar patología de pacientes
 function mostrarPPAll($datos)
@@ -592,7 +627,7 @@ function mostrarPPAll($datos)
 	$modeloControl->setIdControl($idControl);
 
 	$registradosP = $sanetizar->sanitizeRecursive($modeloControl->mostrarPatologiaP());
-	echo json_encode($registradosP);
+	responderJsonControl($registradosP);
 }
 
 
@@ -603,7 +638,7 @@ function mostrarPIdP($datos)
 	try {
 		if (!isset($datos[0]) || !esHashIdValido((string)$datos[0])) {
 			http_response_code(409);
-			echo json_encode(['ok' => false, 'error' => "Identificador inválido."]);
+			responderJsonControl(['ok' => false, 'error' => "Identificador inválido."]);
 			exit;
 		}
 
@@ -613,10 +648,10 @@ function mostrarPIdP($datos)
 		$idC = $datos[0];
 		$modeloControl->setIdControl(unhashId($idC));
 		$registradosP = $sanetizar->sanitizeRecursive($modeloControl->mostrarPatologiaC());
-		echo json_encode($registradosP);
+		responderJsonControl($registradosP);
 	} catch (InvalidArgumentException $e) {
 		http_response_code(409);
-		echo json_encode(['ok' => false, 'error' => $e->getMessage()]);
+		responderJsonControl(['ok' => false, 'error' => $e->getMessage()]);
 		exit;
 	}
 }
@@ -631,7 +666,7 @@ function eliminarSintoma($datos)
 
 		if (empty($id) || !esHashIdValido((string)$id)) {
 			http_response_code(409);
-			echo json_encode(['ok' => false, 'error' => 'Identificador inválido o manipulado.']);
+			responderJsonControl(['ok' => false, 'error' => 'Identificador inválido o manipulado.']);
 			exit;
 		}
 
@@ -641,7 +676,7 @@ function eliminarSintoma($datos)
 
 		if (empty($_SESSION['csrf_token']) || empty($csrf_token) || !hash_equals($_SESSION['csrf_token'], $csrf_token)) {
 			http_response_code(403);
-			echo json_encode(['ok' => false, 'error' => 'Token CSRF inválido']);
+			responderJsonControl(['ok' => false, 'error' => 'Token CSRF inválido']);
 			exit;
 		}
 
@@ -659,27 +694,27 @@ function eliminarSintoma($datos)
 			$modeloBitacora->setActividad("Ha eliminado un  sintoma");
 			$modeloBitacora->insertarBitacora();
 
-			echo json_encode(['ok' => true, 'message' => 'La operación se realizó con éxito']);
+			responderJsonControl(['ok' => true, 'message' => 'La operación se realizó con éxito']);
 		} else {
 			if (is_string($eliminar)) {
 				http_response_code(409);
-				echo json_encode(['ok' => false, 'error' => $eliminar]);
+				responderJsonControl(['ok' => false, 'error' => $eliminar]);
 			} else {
 				http_response_code(409);
 				error_log("Error en eliminarSintoma: " . print_r($eliminar, true));
-				echo json_encode(['ok' => false, 'error' => 'Error al eliminar el sintoma.']);
+				responderJsonControl(['ok' => false, 'error' => 'Error al eliminar el sintoma.']);
 				exit;
 			}
 			exit;
 		}
 	} catch (InvalidArgumentException $e) {
 		http_response_code(409);
-		echo json_encode(['ok' => false, 'error' => $e->getMessage()]);
+		responderJsonControl(['ok' => false, 'error' => $e->getMessage()]);
 		exit;
 	} catch (\Throwable $e) {
 		error_log("Error inesperado en eliminarSintoma: " . $e->getMessage());
 		http_response_code(409);
-		echo json_encode(['ok' => false, 'error' => 'Error al eliminar el sintoma.']);
+		responderJsonControl(['ok' => false, 'error' => 'Error al eliminar el sintoma.']);
 		exit;
 	}
 }
@@ -688,14 +723,14 @@ function agregarSintoma()
 {
 	if (empty($_POST)) {
 		http_response_code(409);
-		echo json_encode(['ok' => false, 'error' => "Error  al realizar la peticion :("]);
+		responderJsonControl(['ok' => false, 'error' => "Error  al realizar la peticion :("]);
 		exit;
 	}
 
 	try {
 		if (!isset($_POST["nombre"]) || trim($_POST["nombre"]) === '') {
 			http_response_code(409);
-			echo json_encode(['ok' => false, 'error' => 'El nombre del síntoma es obligatorio.']);
+			responderJsonControl(['ok' => false, 'error' => 'El nombre del síntoma es obligatorio.']);
 			exit;
 		}
 
@@ -705,7 +740,7 @@ function agregarSintoma()
 
 		if (empty($_SESSION['csrf_token']) || empty($csrf_token) || !hash_equals($_SESSION['csrf_token'], $csrf_token)) {
 			http_response_code(403);
-			echo json_encode(['ok' => false, 'error' => 'Token CSRF inválido']);
+			responderJsonControl(['ok' => false, 'error' => 'Token CSRF inválido']);
 			exit;
 		}
 
@@ -723,27 +758,27 @@ function agregarSintoma()
 			$modeloBitacora->setActividad("Ha Insertado un  sintoma");
 			$modeloBitacora->insertarBitacora();
 
-			echo json_encode(['ok' => true, 'message' => 'La operación se realizó con éxito', 'data' => ['nombre' => $_POST['nombre']]]);
+			responderJsonControl(['ok' => true, 'message' => 'La operación se realizó con éxito', 'data' => ['nombre' => $_POST['nombre']]]);
 		} else {
 			if (is_string($insertar)) {
 				http_response_code(409);
-				echo json_encode(['ok' => false, 'error' => $insertar]);
+				responderJsonControl(['ok' => false, 'error' => $insertar]);
 			} else {
 				http_response_code(409);
 				error_log("Error en agregarSintoma: " . print_r($insertar, true));
-				echo json_encode(['ok' => false, 'error' => 'Error al guardar el sintoma.']);
+				responderJsonControl(['ok' => false, 'error' => 'Error al guardar el sintoma.']);
 				exit;
 			}
 			exit;
 		}
 	} catch (InvalidArgumentException $e) {
 		http_response_code(409);
-		echo json_encode(['ok' => false, 'error' => $e->getMessage()]);
+		responderJsonControl(['ok' => false, 'error' => $e->getMessage()]);
 		exit;
 	} catch (\Throwable $e) {
 		error_log("Error inesperado en agregarSintoma: " . $e->getMessage());
 		http_response_code(409);
-		echo json_encode(['ok' => false, 'error' => 'Error al guardar el sintoma.']);
+		responderJsonControl(['ok' => false, 'error' => 'Error al guardar el sintoma.']);
 		exit;
 	}
 }

@@ -30,11 +30,15 @@ function mostrarDataPaciente($datos)
 		$cita->setCedula($datos[1]);
 
 		$resultado = $cita->selectPaciente();
+		if ($resultado === false || $resultado === null) {
+			responderJson(['ok' => false, 'error' => 'No se encontró el paciente.'], 404);
+		}
 		responderJson($sanitizador->sanitizeRecursive($resultado));
 	} catch (InvalidArgumentException $e) {
-		http_response_code(409);
-		echo json_encode(['ok' => false, 'error' => $e->getMessage()]);
-		exit;
+		responderJson(['ok' => false, 'error' => $e->getMessage()], 409);
+	} catch (\Throwable $e) {
+		error_log('mostrarDataPaciente: ' . get_class($e) . ' - ' . $e->getMessage());
+		responderJson(['ok' => false, 'error' => 'No se pudo consultar el paciente.'], 500);
 	}
 }
 
@@ -54,12 +58,10 @@ function citasAjax()
 	}
 
 	$draw = isset($_GET['draw']) ? (int)$_GET['draw'] : 1;
-	$inicio = isset($_GET['start']) ? (int)$_GET['start'] : 0;
+	$inicio = $_GET['start'] ?? '0';
 
-	// El tamaño de página lo manda el cliente, así que se acota: sin este
-	// tope un length=999999 pediría la tabla entera en memoria
-	$limite = isset($_GET['length']) ? (int)$_GET['length'] : 10;
-	$limite = max(1, min($limite, 100));
+	$limite = $_GET['length'] ?? '10';
+	[$inicio, $limite] = validarPaginacionCitas($inicio, $limite);
 
 	$buscar = isset($_GET['search']['value']) ? $_GET['search']['value'] : '';
 
@@ -74,11 +76,16 @@ function citasAjax()
 	$modeloCita = new ModeloCita();
 	$sanitizador = new ModeloSanetizarJSON();
 
-	$sanitizador->setHashKeys(['id_cita', 'id_paciente', 'id_categoria', 'doctor']);
-	$citas = $sanitizador->sanitizeRecursive($modeloCita->mostrarCita($inicio, $limite, $buscar, $ordenColumna, $ordenDir));
+	try {
+		$sanitizador->setHashKeys(['id_cita', 'id_paciente', 'id_categoria', 'doctor']);
+		$citas = $sanitizador->sanitizeRecursive($modeloCita->mostrarCita($inicio, $limite, $buscar, $ordenColumna, $ordenDir));
 
-	$totalRegistros = $modeloCita->contarTotalCitas('pendiente', 'Pendiente');
-	$totalFiltrados = !empty($buscar) ? $modeloCita->contarTotalCitas('pendiente', 'Pendiente', $buscar) : $totalRegistros;
+		$totalRegistros = $modeloCita->contarTotalCitas('pendiente', 'Pendiente');
+		$totalFiltrados = !empty($buscar) ? $modeloCita->contarTotalCitas('pendiente', 'Pendiente', $buscar) : $totalRegistros;
+	} catch (\Throwable $e) {
+		error_log('citasAjax: ' . get_class($e) . ' - ' . $e->getMessage());
+		responderJson(['ok' => false, 'error' => 'No se pudieron consultar las citas.'], 500);
+	}
 
 	responderJson([
 		'draw'            => $draw,
@@ -99,16 +106,13 @@ function citasHoy($parametro)
 function citasHoyAjax()
 {
 	if (empty($_GET)) {
-		http_response_code(409);
-		echo json_encode(['ok' => false, 'error' => "Error al realizar la petición :("]);
-		exit;
+		responderJson(['ok' => false, 'error' => "Error al realizar la petición :("], 409);
 	}
 
 	$draw = isset($_GET['draw']) ? (int)$_GET['draw'] : 1;
-	$inicio = isset($_GET['start']) ? (int)$_GET['start'] : 0;
-	// El tamaño de página lo manda el cliente, así que se acota
-	$limite = isset($_GET['length']) ? (int)$_GET['length'] : 10;
-	$limite = max(1, min($limite, 100));
+	$inicio = $_GET['start'] ?? '0';
+	$limite = $_GET['length'] ?? '10';
+	[$inicio, $limite] = validarPaginacionCitas($inicio, $limite);
 	$buscar = isset($_GET['search']['value']) ? $_GET['search']['value'] : '';
 
 	// Mapeo estricto del orden visual de las columnas en el JS de Citas
@@ -122,11 +126,16 @@ function citasHoyAjax()
 	$modeloCita = new ModeloCita();
 	$sanitizador = new ModeloSanetizarJSON();
 
-	$sanitizador->setHashKeys(['id_cita', 'id_paciente', 'id_categoria', 'doctor']);
-	$citas = $sanitizador->sanitizeRecursive($modeloCita->mostrarCitaHoy($inicio, $limite, $buscar, $ordenColumna, $ordenDir));
+	try {
+		$sanitizador->setHashKeys(['id_cita', 'id_paciente', 'id_categoria', 'doctor']);
+		$citas = $sanitizador->sanitizeRecursive($modeloCita->mostrarCitaHoy($inicio, $limite, $buscar, $ordenColumna, $ordenDir));
 
-	$totalRegistros = $modeloCita->contarTotalCitas('hoy', 'Pendiente');
-	$totalFiltrados = !empty($buscar) ? $modeloCita->contarTotalCitas('hoy', 'Pendiente', $buscar) : $totalRegistros;
+		$totalRegistros = $modeloCita->contarTotalCitas('hoy', 'Pendiente');
+		$totalFiltrados = !empty($buscar) ? $modeloCita->contarTotalCitas('hoy', 'Pendiente', $buscar) : $totalRegistros;
+	} catch (\Throwable $e) {
+		error_log('citasHoyAjax: ' . get_class($e) . ' - ' . $e->getMessage());
+		responderJson(['ok' => false, 'error' => 'No se pudieron consultar las citas de hoy.'], 500);
+	}
 
 	responderJson([
 		'draw'            => $draw,
@@ -137,30 +146,38 @@ function citasHoyAjax()
 }
 function citasP($parametro)
 {
-	$cita = new ModeloCita();
-	$sanitizador = new ModeloSanetizarJSON();
+	try {
+		$cita = new ModeloCita();
+		$sanitizador = new ModeloSanetizarJSON();
 
-	$sanitizador->setHashKeys(['id_cita', 'id_paciente', 'id_categoria', 'doctor']);
-	echo json_encode($sanitizador->sanitizeRecursive($cita->mostrarCita()));
+		$sanitizador->setHashKeys(['id_cita', 'id_paciente', 'id_categoria', 'doctor']);
+		responderJson($sanitizador->sanitizeRecursive($cita->mostrarCita()));
+	} catch (\Throwable $e) {
+		error_log('citasP: ' . get_class($e) . ' - ' . $e->getMessage());
+		responderJson(['ok' => false, 'error' => 'No se pudieron consultar las citas.'], 500);
+	}
 }
 
 function mostrarServiciosMedicosAjax()
 {
 	ob_start();
 
-	$cita = new ModeloCita();
-	$sanitizador = new ModeloSanetizarJSON();
+	try {
+		$cita = new ModeloCita();
+		$sanitizador = new ModeloSanetizarJSON();
 
-	$sanitizador->setHashKeys(['id_categoria']);
-	responderJson($sanitizador->sanitizeRecursive($cita->mostrarServicioDoctor()));
+		$sanitizador->setHashKeys(['id_categoria']);
+		responderJson($sanitizador->sanitizeRecursive($cita->mostrarServicioDoctor()));
+	} catch (\Throwable $e) {
+		error_log('mostrarServiciosMedicosAjax: ' . get_class($e) . ' - ' . $e->getMessage());
+		responderJson(['ok' => false, 'error' => 'No se pudieron consultar los servicios médicos.'], 500);
+	}
 }
 
 function validarHorariosDisponlibles($datos)
 {
 	if (empty($_GET)) {
-		http_response_code(409);
-		echo json_encode(['ok' => false, 'error' => "Error  al realizar la peticion :("]);
-		exit;
+		responderJson(['ok' => false, 'error' => "Error  al realizar la peticion :("], 409);
 	}
 
 	try {
@@ -177,9 +194,10 @@ function validarHorariosDisponlibles($datos)
 		$resultado = $cita->validarHorariosDisponlibles();
 		responderJson($sanitizador->sanitizeRecursive($resultado));
 	} catch (InvalidArgumentException $e) {
-		http_response_code(409);
-		echo json_encode(['ok' => false, 'error' => $e->getMessage()]);
-		exit;
+		responderJson(['ok' => false, 'error' => $e->getMessage()], 409);
+	} catch (\Throwable $e) {
+		error_log('validarHorariosDisponlibles: ' . get_class($e) . ' - ' . $e->getMessage());
+		responderJson(['ok' => false, 'error' => 'No se pudieron consultar los horarios disponibles.'], 500);
 	}
 }
 
@@ -229,19 +247,70 @@ function advertenciaCitaMismoDia()
 		]);
 	} catch (InvalidArgumentException $e) {
 		responderJson(['ok' => false, 'error' => $e->getMessage()], 409);
+	} catch (\Throwable $e) {
+		error_log('advertenciaCitaMismoDia: ' . get_class($e) . ' - ' . $e->getMessage());
+		responderJson(['ok' => false, 'error' => 'No se pudo consultar la advertencia de cita duplicada.'], 500);
 	}
 }
 
 //emite una respuesta JSON sin incluir salida accidental de PHP.
-function responderJson($datos, $codigo = 200)
+function responderJson($datos, $codigo = null)
 {
 	if (ob_get_length()) {
 		ob_clean();
 	}
 
+	header('Content-Type: application/json; charset=utf-8');
+	$esError = is_array($datos) && array_key_exists('ok', $datos) && $datos['ok'] === false;
+	$codigo = $codigo ?? ($esError ? 409 : 200);
 	http_response_code($codigo);
-	echo json_encode($datos);
+	if ($codigo >= 400 || $esError) {
+		$respuesta = [
+			'ok' => false,
+			'data' => null,
+			'error' => is_array($datos) ? ($datos['error'] ?? 'No se pudo completar la solicitud.') : 'No se pudo completar la solicitud.',
+		];
+	} elseif (is_array($datos) && isset($datos['draw'], $datos['recordsTotal'], $datos['recordsFiltered'], $datos['data'])) {
+		$respuesta = [
+			'ok' => true,
+			'data' => $datos['data'],
+			'error' => null,
+			'draw' => $datos['draw'],
+			'recordsTotal' => $datos['recordsTotal'],
+			'recordsFiltered' => $datos['recordsFiltered'],
+		];
+	} elseif (is_array($datos) && array_key_exists('ok', $datos)) {
+		$respuesta = [
+			'ok' => (bool)$datos['ok'],
+			'data' => $datos['data'] ?? array_diff_key($datos, ['ok' => true, 'message' => true, 'error' => true]),
+			'error' => $datos['error'] ?? null,
+		];
+		if (isset($datos['message'])) {
+			$respuesta['message'] = $datos['message'];
+		}
+	} else {
+		$respuesta = ['ok' => true, 'data' => $datos, 'error' => null];
+	}
+
+	echo json_encode($respuesta);
 	exit;
+}
+
+function validarPaginacionCitas($inicio, $limite): array
+{
+	foreach (['start' => $inicio, 'length' => $limite] as $campo => $valor) {
+		if ((!is_string($valor) && !is_int($valor)) || !preg_match('/^\d+$/', (string)$valor)) {
+			responderJson(['ok' => false, 'error' => "El parámetro $campo no es válido."], 409);
+		}
+	}
+
+	$inicio = (int)$inicio;
+	$limite = (int)$limite;
+	if ($inicio > 100000 || $limite < 1 || $limite > 100) {
+		responderJson(['ok' => false, 'error' => 'La paginación solicitada está fuera de los límites permitidos.'], 409);
+	}
+
+	return [$inicio, $limite];
 }
 
 //convierte el rango horario del formulario a horas de entrada y salida.
@@ -511,11 +580,16 @@ function eliminarCita()
 }
 function citasHoyP()
 {
-	$cita = new ModeloCita();
-	$sanitizador = new ModeloSanetizarJSON();
+	try {
+		$cita = new ModeloCita();
+		$sanitizador = new ModeloSanetizarJSON();
 
-	$sanitizador->setHashKeys(['id_cita', 'id_paciente', 'id_categoria', 'doctor']);
-	echo json_encode($sanitizador->sanitizeRecursive($cita->mostrarCitaHoy()));
+		$sanitizador->setHashKeys(['id_cita', 'id_paciente', 'id_categoria', 'doctor']);
+		responderJson($sanitizador->sanitizeRecursive($cita->mostrarCitaHoy()));
+	} catch (\Throwable $e) {
+		error_log('citasHoyP: ' . get_class($e) . ' - ' . $e->getMessage());
+		responderJson(['ok' => false, 'error' => 'No se pudieron consultar las citas de hoy.'], 500);
+	}
 }
 
 function citasRealizadas($parametro)
@@ -528,16 +602,13 @@ function citasRealizadas($parametro)
 function citasRealizadasAjax()
 {
 	if (empty($_GET)) {
-		http_response_code(409);
-		echo json_encode(['ok' => false, 'error' => "Error al realizar la petición :("]);
-		exit;
+		responderJson(['ok' => false, 'error' => "Error al realizar la petición :("], 409);
 	}
 
 	$draw = isset($_GET['draw']) ? (int)$_GET['draw'] : 1;
-	$inicio = isset($_GET['start']) ? (int)$_GET['start'] : 0;
-	// El tamaño de página lo manda el cliente, así que se acota
-	$limite = isset($_GET['length']) ? (int)$_GET['length'] : 10;
-	$limite = max(1, min($limite, 100));
+	$inicio = $_GET['start'] ?? '0';
+	$limite = $_GET['length'] ?? '10';
+	[$inicio, $limite] = validarPaginacionCitas($inicio, $limite);
 	$buscar = isset($_GET['search']['value']) ? $_GET['search']['value'] : '';
 
 	$columnasMapeadas = ['paciente_cedula', 'paciente_nombre', 'telefono', 'doctor_nombre', 'categoria', 'fecha', 'hora', 'estado'];
@@ -550,11 +621,16 @@ function citasRealizadasAjax()
 	$modeloCita = new ModeloCita();
 	$sanitizador = new ModeloSanetizarJSON();
 
-	$sanitizador->setHashKeys(['id_cita', 'id_paciente', 'id_categoria', 'doctor']);
-	$citas = $sanitizador->sanitizeRecursive($modeloCita->mostrarCitaR($inicio, $limite, $buscar, $ordenColumna, $ordenDir));
+	try {
+		$sanitizador->setHashKeys(['id_cita', 'id_paciente', 'id_categoria', 'doctor']);
+		$citas = $sanitizador->sanitizeRecursive($modeloCita->mostrarCitaR($inicio, $limite, $buscar, $ordenColumna, $ordenDir));
 
-	$totalRegistros = $modeloCita->contarTotalCitas('realizada', 'Realizadas');
-	$totalFiltrados = !empty($buscar) ? $modeloCita->contarTotalCitas('realizada', 'Realizadas', $buscar) : $totalRegistros;
+		$totalRegistros = $modeloCita->contarTotalCitas('realizada', 'Realizadas');
+		$totalFiltrados = !empty($buscar) ? $modeloCita->contarTotalCitas('realizada', 'Realizadas', $buscar) : $totalRegistros;
+	} catch (\Throwable $e) {
+		error_log('citasRealizadasAjax: ' . get_class($e) . ' - ' . $e->getMessage());
+		responderJson(['ok' => false, 'error' => 'No se pudieron consultar las citas realizadas.'], 500);
+	}
 
 	responderJson([
 		'draw'            => $draw,

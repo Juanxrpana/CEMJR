@@ -5,13 +5,12 @@ namespace App\config;
 /**
  * Validación de nombres y apellidos de personas.
  *
- * Acepta palabras con inicial mayúscula, las partículas "De", "Del", "La" y
- * "Los" (con variantes de capitalización) y el sufijo/generacional "Jr".
- * No acepta guiones, números, HTML ni palabras en minúscula.
+ * Acepta nombres compuestos, partículas, guiones y apóstrofos. No acepta
+ * números, HTML ni palabras comunes completamente en minúscula.
  */
 final class ValidacionNombre
 {
-    public const PATRON = '/^(?=.*[A-ZÁÉÍÓÚÑ][a-záéíóúñ]{2,})(?:(?:[A-ZÁÉÍÓÚÑ][a-záéíóúñ]{2,})|(?:De|de|Del|del|La|la|Los|los|Jr))(?: (?:(?:[A-ZÁÉÍÓÚÑ][a-záéíóúñ]{2,})|(?:De|de|Del|del|La|la|Los|los|Jr)))*$/u';
+    public const PATRON = '/^(?=.*\p{Lu}\p{Ll}{1,})(?:(?:\p{Lu}\p{Ll}*(?:[\'’]\p{Lu}?\p{Ll}+)?(?:-\p{Lu}\p{Ll}*(?:[\'’]\p{Lu}?\p{Ll}+)?)?)|(?:De|de|Del|del|La|la|Los|los|Jr))(?: (?:(?:\p{Lu}\p{Ll}*(?:[\'’]\p{Lu}?\p{Ll}+)?(?:-\p{Lu}\p{Ll}*(?:[\'’]\p{Lu}?\p{Ll}+)?)?)|(?:De|de|Del|del|La|la|Los|los|Jr)))*$/u';
 
     /**
      * Valida un nombre o apellido y devuelve el texto limpio (sin espacios en
@@ -32,7 +31,7 @@ final class ValidacionNombre
 
         if (!preg_match(self::PATRON, $texto)) {
             throw new \InvalidArgumentException(
-                "El $campo debe iniciar con mayúscula, usar solo letras y espacios, y permitir las partículas De, Del, La, Los y Jr."
+                "El $campo debe ser un nombre válido con iniciales mayúsculas; se permiten espacios, guiones, apóstrofos y las partículas De, Del, La, Los y Jr."
             );
         }
 

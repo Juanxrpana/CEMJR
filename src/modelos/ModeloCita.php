@@ -33,7 +33,7 @@ class ModeloCita extends ModelBase
 			$this->setSQL($sql);
 			return $this->search($data, false);
 		} catch (\Exception $e) {
-			return $e->getMessage();
+			throw new \RuntimeException('No se pudo consultar el paciente para la cita.', 0, $e);
 		}
 	}
 
@@ -44,7 +44,7 @@ class ModeloCita extends ModelBase
 			$this->setSQL($sql);
 			return $this->read();
 		} catch (\Exception $e) {
-			return $e->getMessage();
+			throw new \RuntimeException('No se pudieron consultar los servicios médicos.', 0, $e);
 		}
 	}
 
@@ -60,7 +60,7 @@ class ModeloCita extends ModelBase
 			$this->setSQL($sql);
 			return $this->search($data);
 		} catch (\Exception $e) {
-			return $e->getMessage();
+			throw new \RuntimeException('No se pudieron consultar los doctores.', 0, $e);
 		}
 	}
 
@@ -84,7 +84,7 @@ class ModeloCita extends ModelBase
 			$this->setSQL($sql);
 			return $this->search($data);
 		} catch (\Exception $e) {
-			return $e->getMessage();
+			throw new \RuntimeException('No se pudieron consultar los horarios.', 0, $e);
 		}
 	}
 
@@ -121,7 +121,7 @@ class ModeloCita extends ModelBase
 			$resultado = $this->search($data);
 			return is_array($resultado) ? $resultado : [];
 		} catch (\Exception $e) {
-			return [];
+			throw new \RuntimeException('No se pudieron consultar las citas pendientes.', 0, $e);
 		}
 	}
 
@@ -159,10 +159,10 @@ class ModeloCita extends ModelBase
 				$resultado = $this->search($data);
 				return is_array($resultado) ? $resultado : [];
 			} catch (\Exception $e) {
-				return [];
+				throw new \RuntimeException('No se pudieron consultar las citas de hoy.', 0, $e);
 			}
 		} catch (\Exception $e) {
-			return $e->getMessage();
+			throw new \RuntimeException('No se pudieron consultar las citas de hoy.', 0, $e);
 		}
 	}
 
@@ -198,7 +198,7 @@ class ModeloCita extends ModelBase
 			$resultado = $this->search($data);
 			return is_array($resultado) ? $resultado : [];
 		} catch (\Exception $e) {
-			return $e->getMessage();
+			throw new \RuntimeException('No se pudieron consultar las citas realizadas.', 0, $e);
 		}
 	}
 
@@ -235,7 +235,7 @@ class ModeloCita extends ModelBase
 			}
 			return 0;
 		} catch (\Exception $e) {
-			return 0;
+			throw new \RuntimeException('No se pudo contar las citas.', 0, $e);
 		}
 	}
 
@@ -262,7 +262,7 @@ class ModeloCita extends ModelBase
 			$this->setSQL($sql);
 			return $this->search($data);
 		} catch (\Exception $e) {
-			return $e->getMessage();
+			throw new \RuntimeException('No se pudieron consultar los horarios disponibles.', 0, $e);
 		}
 	}
 
@@ -371,7 +371,7 @@ class ModeloCita extends ModelBase
 
 			return [$intervalo, $listHoraOcupada];
 		} catch (\Exception $e) {
-			return $e->getMessage();
+			throw new \RuntimeException('No se pudieron consultar los horarios disponibles.', 0, $e);
 		}
 	}
 
@@ -410,7 +410,7 @@ class ModeloCita extends ModelBase
 
 			return is_array($resultado) && !empty($resultado) ? $resultado : null;
 		} catch (\Exception $e) {
-			return null;
+			throw new \RuntimeException('No se pudo comprobar si ya existe una cita ese día.', 0, $e);
 		}
 	}
 

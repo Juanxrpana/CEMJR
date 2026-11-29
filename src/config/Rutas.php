@@ -98,6 +98,8 @@ class Rutas
         }
 
         $this->controlador = "Controller" . $this->controlador;
+        $apiCitas = $this->controlador === 'ControllerCitas'
+            && !in_array($metodo, ['citas', 'citasHoy', 'citasRealizadas'], true);
 
         $directorio = __DIR__ . "/../../src/controllers/" . $this->controlador . ".php";
         if (!file_exists($directorio)) {
@@ -108,6 +110,9 @@ class Rutas
         require_once $directorio;
 
         if (!function_exists($metodo)) {
+            if ($apiCitas) {
+                $this->responderErrorApiCitas(404, 'La ruta solicitada no existe.');
+            }
             header("location: /IniciarSesion/mostrarIniciarSesion");
             die("Método no encontrado");
         }
@@ -199,6 +204,13 @@ class Rutas
         $this->rateLimit->setSessionId($sessionId);
 
         if (!$file && $this->rateLimit->evaluar_rate_limit_by_user()) {
+            $segmentosRuta = explode('/', trim((string)$this->url, '/'));
+            $rutaApiCitas = isset($segmentosRuta[1])
+                && ucfirst($segmentosRuta[0]) === 'Citas'
+                && !in_array($segmentosRuta[1], ['citas', 'citasHoy', 'citasRealizadas'], true);
+            if ($rutaApiCitas) {
+                $this->responderErrorApiCitas(429, 'Demasiadas peticiones. Por favor, intente más tarde.');
+            }
             http_response_code(429);
             echo json_encode(['error' => 'Demasiadas peticiones. Por favor, intente más tarde.']);
             exit;
@@ -221,7 +233,7 @@ class Rutas
                 || $tokenSesion === ''
                 || !hash_equals($tokenBd, $tokenSesion)
             ) {
-                $this->invalidarSesionWeb('token inválido o usuario sin acceso');
+                $this->invalidarSesionWeb('token inválido o usuario sin acceso', $apiCitas);
             }
 
             // El rol puede haber cambiado desde el inicio de sesión: se
@@ -239,7 +251,7 @@ class Rutas
         }
 
         if (empty($_SESSION['id_rol'])) {
-            $this->invalidarSesionWeb('sesión sin rol asignado');
+            $this->invalidarSesionWeb('sesión sin rol asignado', $apiCitas);
         }
 
         $permiso = $this->equivalentes[$metodo] ?? $metodo;
@@ -250,6 +262,9 @@ class Rutas
         $id_modulo = $this->modelo->returnIdModule();
 
         if (!$id_modulo) {
+            if ($apiCitas) {
+                $this->responderErrorApiCitas(403, 'No tiene permiso para esta función.');
+            }
             header("location:  /Inicio/inicio/permiso");
             die("Módulo no encontrado");
         }
@@ -259,6 +274,9 @@ class Rutas
         $permitido = $this->modelo->gestionarPermisos();
 
         if (!$permitido) {
+            if ($apiCitas) {
+                $this->responderErrorApiCitas(403, 'No tiene permiso para esta función.');
+            }
             header("location:  /Inicio/inicio/permiso");
             die("Permiso denegado");
         }
@@ -271,7 +289,7 @@ class Rutas
      * Destruye la sesión web actual, borra la cookie y redirige al inicio.
      * Siempre termina la petición para que el controlador no se ejecute.
      */
-    private function invalidarSesionWeb(string $motivo = ''): void
+    private function invalidarSesionWeb(string $motivo = '', bool $responderJson = false): void
     {
         if ($motivo !== '') {
             error_log('Sesión web invalidada: ' . $motivo);
@@ -298,7 +316,23 @@ class Rutas
             session_destroy();
         }
 
+        if ($responderJson) {
+            $this->responderErrorApiCitas(401, 'La sesión expiró. Inicie sesión nuevamente.');
+        }
+
         header('Location: /');
+        exit;
+    }
+
+    private function responderErrorApiCitas(int $status, string $mensaje): void
+    {
+        if (ob_get_length()) {
+            ob_clean();
+        }
+
+        header('Content-Type: application/json; charset=utf-8');
+        http_response_code($status);
+        echo json_encode(['ok' => false, 'data' => null, 'error' => $mensaje]);
         exit;
     }
 

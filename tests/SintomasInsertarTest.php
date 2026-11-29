@@ -29,10 +29,30 @@ class SintomasInsertarTest extends TestCase
 
     public function testInsertarSintomas()
     {
-        $this->modelo->setNombre("SintomaPrueba");
+        $this->modelo->setNombre("Sintoma" . random_int(1000, 9999));
         $resultado = $this->modelo->insertar();
         $this->idCreado = $this->ultimoIdGenerado('bd', 'sintomas', 'id_sintomas');
 
         $this->assertEquals("exito", $resultado[0]);
+    }
+
+    public function testRechazaNombresDuplicados(): void
+    {
+        $nombre = 'Duplicado' . random_int(1000, 9999);
+        $this->modelo->setNombre($nombre);
+        $resultado = $this->modelo->insertar();
+        $this->assertSame('exito', $resultado[0]);
+        $this->idCreado = $this->ultimoIdGenerado('bd', 'sintomas', 'id_sintomas');
+
+        $this->modelo->setNombre($nombre);
+        $resultado = $this->modelo->insertar();
+
+        $this->assertSame('El síntoma ya está registrado.', $resultado);
+    }
+
+    public function testRechazaNombresDeDosCaracteres(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->modelo->setNombre('Ab');
     }
 }

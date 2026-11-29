@@ -22,6 +22,9 @@ class ValidacionNombreTest extends TestCase
             'sufijo Jr al final' => ['Juan Pérez Jr'],
             'Jr en medio' => ['Juan Jr Pérez'],
             'apellido compuesto' => ['De Los Santos'],
+            'apostrofo' => ["O'Brien"],
+            'guion con acento' => ['María-José'],
+            'particula en minuscula' => ['De la Rosa'],
         ];
     }
 
@@ -40,7 +43,7 @@ class ValidacionNombreTest extends TestCase
             'solo particula' => ['De'],
             'solo Jr' => ['Jr'],
             'Jr con punto' => ['Jr.'],
-            'guion' => ['Jean-Pierre'],
+            'solo minuscula' => ['juan perez'],
             'doble espacio' => ['Juan  Pérez'],
             'html' => ['<b>Juan</b>'],
             'numero' => ['Juan123'],
