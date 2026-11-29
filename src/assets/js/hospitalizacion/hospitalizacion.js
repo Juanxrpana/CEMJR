@@ -487,12 +487,16 @@ const mostrarInf = async (indice) => {
 
   let total = totalMontoI + monto;
   let storedDolar = localStorage.getItem("valorDelDolar");
-  let totalMontoIMoEx = totalMontoI / storedDolar;
-  let totalME = totalMontoIMoEx + montoMoEx;
+  const tasa = Number(storedDolar);
+  if (!Number.isFinite(tasa) || tasa <= 0) {
+    throw new Error("No se pudo obtener una tasa de cambio válida.");
+  }
+  let totalME = totalMontoI + montoMoEx;
+  total = totalMontoI * tasa + monto;
   monto = parseFloat(monto) ? parseFloat(monto) : 0;
   montoMoEx = parseFloat(montoMoEx) ? parseFloat(montoMoEx) : 0;
   total = parseFloat(total) ? parseFloat(total) : 0;
-  totalME = parseFloat(total) ? parseFloat(total) : 0;
+  totalME = parseFloat(totalME) ? parseFloat(totalME) : 0;
 
   document.querySelector("#hHosM").innerText = `${horas}h ${minutos}min`;
   document.querySelector("#cMontoHoraM").innerText = monto.toFixed(2);
@@ -512,20 +516,16 @@ const sumaPrecioIH = async (id) => {
   try {
     // llamo la función traer insumos de h
     let resultadoI = await executePetition(url + "/traerInsuDHEd/" + id, "GET");
-    if (resultadoI.length > 0) {
-      let precioIns = 0;
-      resultadoI.forEach((res) => {
-        precioIns += parseFloat(res.precio) * parseInt(res.cantidad);
-      });
-
-      // para que muestre solo dos decimales (esto "toFixed" lo convierte en text)
-      precioIns = parseFloat(precioIns.toFixed(2));
-      return precioIns;
+    if (!Array.isArray(resultadoI)) {
+      throw new Error("No se pudieron consultar los insumos de la hospitalización.");
     }
-  } catch (error) {
-    console.log(
-      "lamentablemente Algo Salio Mal Por favor Intente Mas Tarde...:)",
+    return resultadoI.reduce(
+      (total, res) => total + Number(res.precio) * Number(res.cantidad),
+      0,
     );
+  } catch (error) {
+    console.error("No se pudieron calcular los insumos de la hospitalización.", error);
+    throw error;
   }
 };
 
@@ -774,6 +774,11 @@ const readHosp = async () => {
   ];
 
   let resultad = await executePetition(url + "/traerIdURSesion/", "GET");
+  const semaforoHospitalizacion = document.getElementById("semaforoHospitalizacion");
+  if (semaforoHospitalizacion && Number.isFinite(Number(resultad?.semaforoH))) {
+    semaforoHospitalizacion.textContent =
+      `Camillas activas: ${resultad.semaforoH} de 2. El límite simultáneo es 2.`;
+  }
 
   const asignarEventos = () => {
     //llamar las funcion de eliminar
@@ -792,17 +797,33 @@ const readHosp = async () => {
     // aFacH
     for (const factH of aFacH) {
       factH.addEventListener("click", async function () {
-        // para traer el valor del data index
-        let index = this.getAttribute("data-index");
-        editar(parseInt(index));
-        let idHospit = this.getAttribute("data-id-hospitalizacion");
-        let datos = await mostrarInf(parseInt(index));
-        document.querySelector("#idH").value = idHospit;
-        document.querySelector("#monto").value = datos[0];
-        document.querySelector("#montoME").value = datos[1];
-        document.querySelector("#total").value = datos[2];
-        document.querySelector("#totalME").value = datos[3];
-        clearStyleVInputs();
+        try {
+          let index = this.getAttribute("data-index");
+          editar(parseInt(index));
+          let idHospit = this.getAttribute("data-id-hospitalizacion");
+          let datos = await mostrarInf(idHospit);
+          document.querySelector("#idH").value = idHospit;
+          document.querySelector("#monto").value = datos[0];
+          document.querySelector("#montoME").value = datos[1];
+          document.querySelector("#total").value = datos[2];
+          document.querySelector("#totalME").value = datos[3];
+          const horasBase = Number(localStorage.getItem("hora"));
+          const tarifaHora = Number(localStorage.getItem("costo")) / horasBase;
+          const tarifaHoraME = Number(localStorage.getItem("costoMoEx")) / horasBase;
+          if (
+            !Number.isFinite(tarifaHora) ||
+            tarifaHora <= 0 ||
+            !Number.isFinite(tarifaHoraME) ||
+            tarifaHoraME <= 0
+          ) {
+            throw new Error("Configure tarifas horarias válidas antes de cerrar la hospitalización.");
+          }
+          document.querySelector("#tarifaHora").value = tarifaHora.toFixed(6);
+          document.querySelector("#tarifaHoraME").value = tarifaHoraME.toFixed(6);
+          clearStyleVInputs();
+        } catch (error) {
+          alertError("Error", error.message);
+        }
       });
     }
 

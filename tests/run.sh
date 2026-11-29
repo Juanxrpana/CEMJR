@@ -16,8 +16,12 @@ fallos=0
 echo ""
 echo "▸ Sintaxis PHP"
 for f in src/modelos/ModeloFactura.php \
+         src/modelos/ModeloHospitalizacion.php \
+         src/modelos/ModeloPacientes.php \
+         src/modelos/ModelBase.php \
          src/modelos/ModeloFacturaHospitalizacion.php \
          src/controllers/ControllerFactura.php \
+         src/controllers/ControllerHospitalizacion.php \
          src/vistas/vistaFactura/comprobante.php \
          src/vistas/vistaFactura/factura.php \
          src/vistas/vistaFactura/facturaCita.php \
@@ -25,6 +29,7 @@ for f in src/modelos/ModeloFactura.php \
          src/vistas/vistaFactura/modalAgregarFactura.php \
          src/config/config.php \
          tests/conversion_factura_test.php \
+         tests/correcciones_validacion_test.php \
          src/config/tasaCambio.php \
          src/config/equivalencias.php; do
     if $PHP -l "$f" > /dev/null 2>&1; then
@@ -43,6 +48,7 @@ $PHP tests/factura_calculo_test.php || fallos=$((fallos + 1))
 echo ""
 echo "▸ Validaciones del modelo"
 $PHP tests/factura_validacion_test.php || fallos=$((fallos + 1))
+$PHP tests/correcciones_validacion_test.php || fallos=$((fallos + 1))
 
 echo ""
 echo "▸ Flujo completo (típico, atípico e inventario)"

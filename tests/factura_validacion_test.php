@@ -102,6 +102,7 @@ esperaAceptado(function () { modelo()->setTotal('1'); }, 'total en uno');
 esperaAceptado(function () { modelo()->setTotal('1.00'); }, 'total con decimales');
 esperaError(function () { modelo()->setTotal('-100'); }, 'total negativo rechazado');
 esperaError(function () { modelo()->setTotal('abc'); }, 'total no numerico rechazado');
+esperaError(function () { modelo()->setTotal('1.000'); }, 'total con mas de dos decimales');
 
 esperaAceptado(function () { modelo()->setReferencia('1234'); }, 'referencia de 4 digitos');
 esperaError(function () { modelo()->setReferencia('123'); }, 'referencia de 3 digitos');
@@ -113,7 +114,8 @@ esperaError(function () { modelo()->setAplicaIVA('1'); }, 'IVA que no es arreglo
 
 echo "\n=== Cedula ===\n";
 esperaAceptado(function () { modelo()->setCedula('12345678'); }, 'cedula de 8 digitos');
-esperaError(function () { modelo()->setCedula('123456'); }, 'cedula de 6 digitos');
+esperaAceptado(function () { modelo()->setCedula('123456'); }, 'cedula de 6 digitos');
+esperaError(function () { modelo()->setCedula('123456789'); }, 'cedula de 9 digitos');
 esperaError(function () { modelo()->setCedula('abcdefgh'); }, 'cedula no numerica');
 
 echo "\n=== Comprobacion final ===\n";

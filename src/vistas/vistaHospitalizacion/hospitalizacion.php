@@ -11,6 +11,11 @@
         <div class=" d-flex justify-content-between mb-2">
             <div class=" d-flex align-items-center ">
                 <h5 class="fw-bolder ms-3">Hospitalizaciones <?= $vistaActiva == 'hospitalizacion' ? 'pendientes' : 'realizadas' ?></h5>
+                <?php if ($vistaActiva === 'hospitalizacion'): ?>
+                    <span class="badge text-bg-info ms-2" id="semaforoHospitalizacion" role="status">
+                        Camillas activas: consultando... Límite: 2.
+                    </span>
+                <?php endif; ?>
                 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="currentColor"
                     class="color-borde-ventas bi bi-plus-circle ms-1" viewBox="0 0 16 16">
                     <path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14zm0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16z" />
@@ -273,6 +278,8 @@
                 <input type="hidden" name="montoME" id="montoME">
                 <input type="hidden" name="total" id="total">
                 <input type="hidden" name="totalME" id="totalME">
+                <input type="hidden" name="tarifaHora" id="tarifaHora">
+                <input type="hidden" name="tarifaHoraME" id="tarifaHoraME">
 
                 <div class="modal-body">
 

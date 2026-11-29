@@ -1257,16 +1257,13 @@ let alertHEnvF = document.querySelector("#alertHEnvF");
 
 let formEnviarFactura = document.querySelector("#formEnvioFacturaHospitalizacion");
 const envioFSaveControl = async () => {
-    try {
-        const data = new FormData(formEnviarFactura);
-        let result = await executePetition(url + "/enviarAFacturar/", "POST", data);
-        alertHEnvF.classList.remove("d-none");
-
-        console.log("Resultado");
-        console.log(result);
-    } catch (error) {
-        alertError("Error", error);
+    const data = new FormData(formEnviarFactura);
+    const result = await executePetition(url + "/enviarAFacturar/", "POST", data);
+    if (!result?.ok) {
+        throw new Error(result?.error || "No se pudo guardar el alta médica.");
     }
+    alertHEnvF.classList.remove("d-none");
+    return result;
 };
 
 let verificarFormularioEF = inicializarValidacionFormulario(formEnviarFactura);
@@ -1283,9 +1280,13 @@ formEnviarFactura.addEventListener("submit", async function (e) {
 
     if (esValido) {
         let idH = document.querySelector("#idH").value;
-        await envioFSaveControl();
-        formEnviarFactura.reset();
-        window.location.href = "/Factura/factura/h" + idH;
+        try {
+            await envioFSaveControl();
+            formEnviarFactura.reset();
+            window.location.href = "/Factura/factura/h" + idH;
+        } catch (error) {
+            alertError("Error", error.message);
+        }
     } else {
         alertError("Error", "Por favor verifique que todos los datos estén correctos.");
     }

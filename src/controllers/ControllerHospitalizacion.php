@@ -660,35 +660,57 @@ function buscarIExH()
 // enviar los datos de la hospitalización a factura 
 function enviarAFacturar()
 {
-    $modeloHosp = new ModeloHospitalizacion();
+    if (session_status() !== PHP_SESSION_ACTIVE) {
+        session_start();
+    }
+    header("Content-Type: application/json; charset=UTF-8");
+    $csrfToken = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? $_POST['csrf_token'] ?? null;
+    if (
+        empty($_SESSION['csrf_token'])
+        || !is_string($csrfToken)
+        || !hash_equals($_SESSION['csrf_token'], $csrfToken)
+    ) {
+        http_response_code(403);
+        echo json_encode(['ok' => false, 'error' => 'La sesión de seguridad expiró. Recargue la página e intente nuevamente.']);
+        return;
+    }
 
-    $idH = unhashId($_POST["idH"]);
-    date_default_timezone_set('America/Caracas');
-    $fechaHF = date("Y-m-d H:i:s");
-    $monto = round($_POST["monto"], 2);
-    $montoME = round($_POST["montoME"], 2);
-    $total = round($_POST["total"], 2);
-    $totalME = round($_POST["totalME"], 2);
+    try {
+        $modeloHosp = new ModeloHospitalizacion();
+        date_default_timezone_set('America/Caracas');
+        $modeloHosp->setIdH(unhashId($_POST['idH'] ?? ''));
+        $modeloHosp->setFechaHoraFinal(date("Y-m-d H:i:s"));
+        $modeloHosp->setTarifaHora($_POST['tarifaHora'] ?? '');
+        $modeloHosp->setTarifaHoraME($_POST['tarifaHoraME'] ?? '');
+        $modeloHosp->setHistorial($_POST['historialEnF'] ?? '');
+        $modeloHosp->setSintomasId(isset($_POST["sintomas"]) ? array_map('unhashId', (array)$_POST["sintomas"]) : []);
+        $modeloHosp->setPatologiasId(isset($_POST["patologias"]) ? array_map('unhashId', (array)$_POST["patologias"]) : []);
+        $modeloHosp->setNota($_POST["nota"] ?? '');
+        $modeloHosp->setIndicaciones($_POST["indicaciones"] ?? '');
+        $modeloHosp->setFechaRegreso($_POST["fechaDeCita"] ?? '');
+        $modeloHosp->setDiagnostico($_POST["diagnostico"] ?? '');
+        $modeloHosp->setSeveridad($_POST["severidad"] ?? '');
 
-    $modeloHosp->setIdH($idH);
-    $modeloHosp->setFechaHoraFinal($fechaHF);
-    $modeloHosp->setMonto($monto);
-    $modeloHosp->setMontoME($montoME);
-    $modeloHosp->setTotal($total);
-    $modeloHosp->setTotalME($totalME);
+        $resultado = $modeloHosp->facturarH();
+        if (is_array($resultado) && ($resultado[0] ?? null) === 'exito') {
+            echo json_encode(['ok' => true, 'message' => 'Alta médica guardada.']);
+            return;
+        }
 
-    $modeloHosp->setHistorial($_POST["historialEnF"]);
-
-    $modeloHosp->setSintomasId(isset($_POST["sintomas"]) ? array_map('unhashId', (array)$_POST["sintomas"]) : []);
-    $modeloHosp->setPatologiasId(isset($_POST["patologias"]) ? array_map('unhashId', (array)$_POST["patologias"]) : []);
-    $modeloHosp->setNota($_POST["nota"]);
-    $modeloHosp->setIndicaciones($_POST["indicaciones"]);
-    $modeloHosp->setFechaRegreso($_POST["fechaDeCita"]);
-    $modeloHosp->setDiagnostico($_POST["diagnostico"]);
-    $modeloHosp->setSeveridad($_POST["severidad"]);
-
-    $irF = $modeloHosp->facturarH();
-    echo json_encode(["success" => $irF, "data" => $_POST]);
+        error_log('Fallo al guardar el alta médica: ' . (is_string($resultado) ? $resultado : 'resultado inesperado'));
+        http_response_code(500);
+        echo json_encode(['ok' => false, 'error' => 'No se pudo guardar el alta médica. Verifique los datos e intente nuevamente.']);
+    } catch (\InvalidArgumentException $e) {
+        http_response_code(422);
+        echo json_encode(['ok' => false, 'error' => $e->getMessage()]);
+    } catch (\DomainException $e) {
+        http_response_code(409);
+        echo json_encode(['ok' => false, 'error' => $e->getMessage()]);
+    } catch (\Throwable $e) {
+        error_log('Fallo al procesar el alta médica: ' . $e->getMessage());
+        http_response_code(500);
+        echo json_encode(['ok' => false, 'error' => 'No se pudo procesar el alta médica. Intente nuevamente.']);
+    }
 }
 
 function permisos($id_rol, $permiso, $modulo)

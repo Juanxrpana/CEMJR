@@ -76,6 +76,20 @@ class ModelBase extends Db
         return $stmt->execute();
     }
 
+    protected function updateAffectedRows($data, $id)
+    {
+        $sql = $this->getSQL();
+        $stmt = $this->pdo->prepare($sql);
+
+        foreach ($data as $key => $value) {
+            $stmt->bindValue(":$key", $value);
+        }
+        $stmt->bindValue(':id', $id, PDO::PARAM_INT);
+        $stmt->execute();
+
+        return $stmt->rowCount();
+    }
+
     protected function delete($data)
     {
         $sql = $this->getSQL();

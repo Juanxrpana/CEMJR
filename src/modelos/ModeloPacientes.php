@@ -478,7 +478,7 @@ class ModeloPacientes extends ModelBase
 
 	public function setTelefono($telefono)
 	{
-		if (!preg_match("/^(0?)(412|422|414|416|424|426|212|24[1-9]|25[1-9])\d{7}$/", $telefono)) {
+		if (!preg_match("/^0(412|422|414|416|424|426)\d{7}$/", (string)$telefono)) {
 			throw new \InvalidArgumentException("El teléfono debe comenzar con un código válido y contener solo números.");
 		}
 		$this->telefono = $telefono;

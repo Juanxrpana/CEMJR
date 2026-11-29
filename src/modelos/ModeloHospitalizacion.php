@@ -8,7 +8,7 @@ use Exception;
 class ModeloHospitalizacion extends ModelBase
 {
 
-    private $idH, $fechaHora, $idInsumo, $nombreInsumo, $cantidadIns, $idServicio, $fechaControl, $idInsH, $idInsElim, $idInsumosA, $cantidadE, $cantidadA, $fechaHoraFinal, $monto, $montoME, $total, $totalME, $patologiasId, $sintomasId, $cantidadSer, $severidad, $nota, $fechaRegreso, $diagnostico, $historial, $indicaciones, $cedula, $id_paciente, $id_doctor, $idServiceElim;
+    private $idH, $fechaHora, $idInsumo, $nombreInsumo, $cantidadIns, $idServicio, $fechaControl, $idInsH, $idInsElim, $idInsumosA, $cantidadE, $cantidadA, $fechaHoraFinal, $monto, $montoME, $total, $totalME, $tarifaHora, $tarifaHoraME, $patologiasId, $sintomasId, $cantidadSer, $severidad, $nota, $fechaRegreso, $diagnostico, $historial, $indicaciones, $cedula, $id_paciente, $id_doctor, $idServiceElim;
 
     // lista blanca de columnas permitidas
     private $columnasPermitidas = ['cedula', 'nombre', 'apellido', 'diagnostico', 'nombredoc'];
@@ -229,7 +229,13 @@ class ModeloHospitalizacion extends ModelBase
     public function selectDoctores()
     {
         try {
-            $sql = "SELECT DISTINCT p.nombre, p.apellido, p.id_personal FROM personal p JOIN personal_has_serviciomedico phs ON phs.personal_id_personal = p.id_personal JOIN horarioydoctor hd ON hd.id_personal = p.id_personal JOIN horario h ON h.id_horario = hd.id_horario JOIN serviciomedico sm ON sm.id_servicioMedico = phs.serviciomedico_id_servicioMedico WHERE sm.estado = 'ACT' 
+            $sql = "SELECT DISTINCT p.nombre, p.apellido, p.id_personal FROM personal p
+        JOIN segurity.usuario u ON u.id_usuario = p.usuario AND u.estado = 'ACT'
+        JOIN personal_has_serviciomedico phs ON phs.personal_id_personal = p.id_personal
+        JOIN horarioydoctor hd ON hd.id_personal = p.id_personal
+        JOIN horario h ON h.id_horario = hd.id_horario
+        JOIN serviciomedico sm ON sm.id_servicioMedico = phs.serviciomedico_id_servicioMedico
+        WHERE sm.estado = 'ACT'
         AND (sm.tipo = 'Examenes' OR ( h.diaslaborables = (
                                             CASE DAYOFWEEK(CURDATE())
                                                 WHEN 1 THEN 'domingo'
@@ -338,7 +344,14 @@ class ModeloHospitalizacion extends ModelBase
     public function selectsInsumos()
     {
         try {
-            $sql = "SELECT ins.*, sum(inv.cantidad_disponible) AS cantidad_disponible FROM insumo ins INNER JOIN entrada_insumo inv ON inv.id_insumo = ins.id_insumo WHERE estado = 'ACT' AND inv.cantidad_disponible > 0 GROUP BY inv.id_insumo";
+            $sql = "SELECT ins.*, SUM(inv.cantidad_disponible) AS cantidad_disponible
+                    FROM insumo ins
+                    INNER JOIN entrada_insumo inv ON inv.id_insumo = ins.id_insumo
+                    INNER JOIN entrada e ON e.id_entrada = inv.id_entrada
+                    WHERE ins.estado = 'ACT' AND e.estado = 'ACT'
+                        AND inv.fechaDeVencimiento > CURDATE()
+                        AND inv.cantidad_disponible > 0
+                    GROUP BY ins.id_insumo";
 
             $this->setSQL($sql);
             $consulta = $this->read();
@@ -355,7 +368,13 @@ class ModeloHospitalizacion extends ModelBase
     {
         try {
 
-            $sql = "SELECT ins.*, en_in.* FROM insumo ins INNER JOIN entrada_insumo en_in ON en_in.id_insumo = ins.id_insumo WHERE ins.estado = 'ACT' AND en_in.cantidad_disponible > 0 AND ins.nombre LIKE :nombre;";
+            $sql = "SELECT ins.*, en_in.*
+                    FROM insumo ins
+                    INNER JOIN entrada_insumo en_in ON en_in.id_insumo = ins.id_insumo
+                    INNER JOIN entrada e ON e.id_entrada = en_in.id_entrada
+                    WHERE ins.estado = 'ACT' AND e.estado = 'ACT'
+                        AND en_in.fechaDeVencimiento > CURDATE()
+                        AND en_in.cantidad_disponible > 0 AND ins.nombre LIKE :nombre";
             $this->setSQL($sql);
 
             $consulta = $this->search(['nombre' => "%" . $this->getNombreInsumo() . "%"], true);
@@ -370,7 +389,15 @@ class ModeloHospitalizacion extends ModelBase
     {
         try {
 
-            $sql = "SELECT ins.id_insumo, inv.id_entradaDeInsumo, ins.nombre, ins.precio, sum(inv.cantidad_disponible) AS limite_insumo FROM insumo ins INNER JOIN entrada_insumo inv ON inv.id_insumo = ins.id_insumo INNER JOIN entrada e ON e.id_entrada = inv.id_entrada  WHERE ins.estado = 'ACT' AND ins.id_insumo =:id ORDER BY e.fechaDeIngreso";
+            $sql = "SELECT ins.id_insumo, inv.id_entradaDeInsumo, ins.nombre, ins.precio,
+                        SUM(inv.cantidad_disponible) AS limite_insumo
+                    FROM insumo ins
+                    INNER JOIN entrada_insumo inv ON inv.id_insumo = ins.id_insumo
+                    INNER JOIN entrada e ON e.id_entrada = inv.id_entrada
+                    WHERE ins.estado = 'ACT' AND e.estado = 'ACT'
+                        AND inv.fechaDeVencimiento > CURDATE()
+                        AND inv.cantidad_disponible > 0 AND ins.id_insumo = :id
+                    GROUP BY ins.id_insumo";
             $this->setSQL($sql);
 
             $idInsumo = $this->getIdInsumo();
@@ -388,13 +415,9 @@ class ModeloHospitalizacion extends ModelBase
     {
         try {
 
-            $sql = "SELECT id_hospitalizacion FROM hospitalizacion WHERE id_paciente = :id_paciente AND personal_id_personal = :id_personal AND estado = 'Pendiente';";
+            $sql = "SELECT id_hospitalizacion FROM hospitalizacion WHERE id_paciente = :id_paciente AND estado = 'Pendiente' LIMIT 1;";
             $this->setSQL($sql);
-            $data = [
-                'id_paciente' => $this->getIdPaciente(),
-                'id_personal' => $this->getIdDoctor()
-            ];
-            $consulta = $this->search($data, false);
+            $consulta = $this->search(['id_paciente' => $this->getIdPaciente()], false);
 
             return !empty($consulta) ? true : false;
         } catch (\Exception $e) {
@@ -408,6 +431,29 @@ class ModeloHospitalizacion extends ModelBase
 
         try {
             $this->beginTransaction();
+
+            $this->setSQL("SELECT id_paciente FROM paciente WHERE id_paciente = :id_paciente AND estado = 'ACT' FOR UPDATE");
+            if (!$this->search(['id_paciente' => $this->getIdPaciente()], false)) {
+                throw new \DomainException("El paciente no está activo o no existe.");
+            }
+
+            $this->setSQL("SELECT id_hospitalizacion FROM hospitalizacion WHERE id_paciente = :id_paciente AND estado = 'Pendiente' LIMIT 1 FOR UPDATE");
+            if ($this->search(['id_paciente' => $this->getIdPaciente()], false)) {
+                throw new \DomainException("El paciente ya tiene una hospitalización activa.");
+            }
+
+            $this->setSQL("SELECT COUNT(*) AS cantidad FROM hospitalizacion WHERE estado = 'Pendiente'");
+            $activas = $this->search([], false);
+            if ((int)($activas['cantidad'] ?? 0) >= 2) {
+                throw new \DomainException("No hay camillas disponibles. El límite simultáneo es 2.");
+            }
+
+            $this->setSQL("SELECT p.id_personal FROM personal p
+                           INNER JOIN segurity.usuario u ON u.id_usuario = p.usuario
+                           WHERE p.id_personal = :id_personal AND u.estado = 'ACT'");
+            if (!$this->search(['id_personal' => $this->getIdDoctor()], false)) {
+                throw new \DomainException("El doctor seleccionado no está activo.");
+            }
 
             $dataH = [
                 'fecha_hora_inicio' => $this->getFechaHora(),
@@ -429,15 +475,13 @@ class ModeloHospitalizacion extends ModelBase
 
                 foreach ($idInsumos as $idI) {
 
-                    $sql = "SELECT inv.id_entradaDeInsumo FROM entrada_insumo inv INNER JOIN insumo ins ON inv.id_insumo = ins.id_insumo INNER JOIN entrada e ON e.id_entrada= inv.id_entrada WHERE inv.id_insumo =:id_insumo AND inv.cantidad_disponible >= :cantidad ORDER BY e.fechaDeIngreso LIMIT 1;";
-                    $this->setSQL($sql);
-                    $data = [
-                        'id_insumo' => $idI,
-                        'cantidad' => $cantidad[$contadorC]
-                    ];
-                    $consulta = $this->search($data, false);
-                    // selecciono id de entrada_insumo
-                    $idEntradaDeInsumo = !empty($consulta) ? $consulta : false;
+                    $idEntradaDeInsumo = $this->descontarLoteDisponible(
+                        $idI,
+                        (int)$cantidad[$contadorC]
+                    );
+                    if (!$idEntradaDeInsumo) {
+                        throw new \DomainException("No hay stock vigente suficiente para el insumo seleccionado.");
+                    }
 
 
                     // insertar insumos de la hospitalización
@@ -451,15 +495,6 @@ class ModeloHospitalizacion extends ModelBase
                     //devuelve el id de la hospitalización.
                     $idH = $this->create($data);
 
-
-                    // descontar del lote
-                    $sql = "CALL DescontarLotes(:i, :cantidad);";
-                    $this->setSQL($sql);
-                    $data = [
-                        'i' => $idI,
-                        'cantidad' => $cantidad[$contadorC]
-                    ];
-                    $this->storedProcedure($data);
 
                     $contadorC++;
                 }
@@ -519,9 +554,13 @@ class ModeloHospitalizacion extends ModelBase
 
             $this->commit();
             return ["exito", $data];
-        } catch (\Exception $e) {
+        } catch (\DomainException $e) {
             $this->rollBack();
             return $e->getMessage();
+        } catch (\Throwable $e) {
+            $this->rollBack();
+            error_log('Fallo al crear hospitalización: ' . $e->getMessage());
+            return 'No se pudo guardar la hospitalización. Verifique el stock vigente y los datos ingresados.';
         }
     }
 
@@ -589,32 +628,37 @@ class ModeloHospitalizacion extends ModelBase
                 foreach ($idIDH as $idInDHos) {
 
                     // selecciono la cantidad del insumo existente de la hospitalización
-                    $sql = 'SELECT idh.cantidad, ins.id_insumo FROM insumodehospitalizacion idh INNER JOIN entrada_insumo inv ON idh.id_entradaDeInsumo = inv.id_entradaDeInsumo INNER JOIN insumo ins ON inv.id_insumo = ins.id_insumo WHERE id_insumoDeHospitalizacion = :id';
+                    $sql = 'SELECT idh.cantidad, idh.id_entradaDeInsumo, ins.id_insumo
+                            FROM insumodehospitalizacion idh
+                            INNER JOIN entrada_insumo inv ON idh.id_entradaDeInsumo = inv.id_entradaDeInsumo
+                            INNER JOIN insumo ins ON inv.id_insumo = ins.id_insumo
+                            WHERE idh.id_insumoDeHospitalizacion = :id';
                     $this->setSQL($sql);
                     $cantidadIHBD = $this->search(['id' => $idInDHos], false);
-
-                    // se edita los insumos de la hospitalización
-                    $sql = 'UPDATE insumodehospitalizacion SET cantidad= :cantidad WHERE id_insumoDeHospitalizacion = :id';
-                    $this->setSQL($sql);
-                    $this->update(['cantidad' => $cantidadE[$contador]], $idInDHos);
 
                     // se resta al inventario (suma a los insumos de hospitalización)
                     if ($cantidadE[$contador] > $cantidadIHBD["cantidad"]) {
 
                         $cS = $cantidadE[$contador] - $cantidadIHBD["cantidad"];
-
-                        $sql =  "CALL DescontarLotes(:i, :cantidad);";
-                        $this->setSQL($sql);
-                        $this->storedProcedure(['i' => $cantidadIHBD["id_insumo"], 'cantidad' => $cS]);
+                        $this->descontarLoteExistente(
+                            $cantidadIHBD["id_entradaDeInsumo"],
+                            $cantidadIHBD["id_insumo"],
+                            $cS
+                        );
 
                         // se suma al inventario (resta a los insumos de hospitalización)
                     } else if ($cantidadE[$contador] < $cantidadIHBD["cantidad"]) {
 
                         $cR = $cantidadIHBD["cantidad"] - $cantidadE[$contador];
-                        $sql = "CALL devolver_insumo_hospitalizacion(:i, :cantidad);";
-                        $this->setSQL($sql);
-                        $this->storedProcedure(['i' => $cantidadIHBD["id_insumo"], 'cantidad' => $cR]);
+                        $this->devolverLoteHospitalizacion(
+                            $cantidadIHBD["id_entradaDeInsumo"],
+                            $cR
+                        );
                     }
+
+                    $sql = 'UPDATE insumodehospitalizacion SET cantidad = :cantidad WHERE id_insumoDeHospitalizacion = :id';
+                    $this->setSQL($sql);
+                    $this->update(['cantidad' => $cantidadE[$contador]], $idInDHos);
 
                     $contador++;
                 }
@@ -631,12 +675,12 @@ class ModeloHospitalizacion extends ModelBase
                 foreach ($idInsumosA as $idIA) {
 
                     // selecciono id de entrada_insumo
-                    $sql = 'SELECT inv.id_entradaDeInsumo FROM entrada_insumo inv INNER JOIN insumo ins ON inv.id_insumo = ins.id_insumo INNER JOIN entrada e ON e.id_entrada= inv.id_entrada WHERE inv.id_insumo =:id_insumo AND inv.cantidad_disponible >= :cantidad ORDER BY e.fechaDeIngreso LIMIT 1;';
-                    $this->setSQL($sql);
-                    $idEntradaDeInsumo = $this->search(['id_insumo' => $idIA, 'cantidad' => $cantidadA[$contadorC]], false);
-
-                    if (!$idEntradaDeInsumo || empty($idEntradaDeInsumo["id_entradaDeInsumo"])) {
-                        throw new \Exception("No hay suficiente stock disponible para el insumo ID: $idIA. Cantidad solicitada: {$cantidadA[$contadorC]}");
+                    $idEntradaDeInsumo = $this->descontarLoteDisponible(
+                        $idIA,
+                        (int)$cantidadA[$contadorC]
+                    );
+                    if (!$idEntradaDeInsumo) {
+                        throw new \DomainException("No hay stock vigente suficiente para el insumo agregado.");
                     }
 
                     // insertar insumos de la hospitalización
@@ -649,10 +693,8 @@ class ModeloHospitalizacion extends ModelBase
                     ];
                     $insertado = $this->create($data);
 
-                    if ($insertado) {
-                        $sql =  "CALL DescontarLotes(:i, :cantidad);";
-                        $this->setSQL($sql);
-                        $this->storedProcedure(['i' => $idIA, 'cantidad' => $cantidadA[$contadorC]]);
+                    if (!$insertado) {
+                        throw new \RuntimeException("No se pudo registrar el insumo de la hospitalización.");
                     }
 
                     $contadorC++;
@@ -668,7 +710,9 @@ class ModeloHospitalizacion extends ModelBase
                 foreach ($idInsElim as $idIAEl) {
 
                     // selecciono la cantidad del insumo existente de la hospitalización
-                    $consulta = 'SELECT idh.cantidad, ins.id_insumo FROM insumodehospitalizacion idh INNER JOIN entrada_insumo inv ON idh.id_entradaDeInsumo = inv.id_entradaDeInsumo INNER JOIN insumo ins ON inv.id_insumo = ins.id_insumo WHERE idh.id_insumoDeHospitalizacion = :id';
+                    $consulta = 'SELECT idh.cantidad, idh.id_entradaDeInsumo
+                                 FROM insumodehospitalizacion idh
+                                 WHERE idh.id_insumoDeHospitalizacion = :id';
                     $this->setSQL($consulta);
                     $cantidadIH = $this->search(['id' => $idIAEl], false);
                     if (empty($cantidadIH)) {
@@ -681,12 +725,10 @@ class ModeloHospitalizacion extends ModelBase
                     $validar = $this->delete(['id_insumo_eliminado' => $idIAEl]);
                     // devolver insumos 
                     if ($validar) {
-                        $sql =  "CALL devolver_insumo_hospitalizacion(:i, :cantidad);";
-                        $this->setSQL($sql);
-                        $this->storedProcedure([
-                            'i' => $cantidadIH["id_insumo"],
-                            'cantidad' => $cantidadIH["cantidad"]
-                        ]);
+                        $this->devolverLoteHospitalizacion(
+                            $cantidadIH["id_entradaDeInsumo"],
+                            $cantidadIH["cantidad"]
+                        );
                     }
 
                     $contador++;
@@ -766,7 +808,7 @@ class ModeloHospitalizacion extends ModelBase
 
             $this->commit();
             return ["exito"];
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             $this->rollBack();
             return $e->getMessage();
         }
@@ -784,26 +826,16 @@ class ModeloHospitalizacion extends ModelBase
             if ($validar == []) {
                 throw new \Exception("Fallo");
             }
-            $datosIDH = $this->EInsumosM();
-            // // si hay un id del insumo devuelve verdadero si no, devuelve falso
-            if ($datosIDH) {
-
-                foreach ($datosIDH as $indice => $value) {
-
-                    $sql = "CALL devolver_insumo_hospitalizacion(:i, :cantidad);";
-                    $this->setSQL($sql);
-                    $this->storedProcedure([
-                        'i' => $value["id_insumo"],
-                        'cantidad' => $value["cantidad"]
-                    ]);
-                    // $consulta2->closeCursor();
-                }
+            $this->setSQL("SELECT id_entradaDeInsumo, cantidad
+                           FROM insumodehospitalizacion
+                           WHERE id_hospitalizacion = :id");
+            $datosIDH = $this->search(['id' => $this->getIdH()]);
+            foreach ($datosIDH as $value) {
+                $this->devolverLoteHospitalizacion(
+                    $value['id_entradaDeInsumo'],
+                    $value['cantidad']
+                );
             }
-
-            // editar el estado hospitalización
-            $sql = 'UPDATE hospitalizacion SET estado ="DES" WHERE id_hospitalizacion =:id ;';
-            $this->setSQL($sql);
-            $this->update([], $this->getIdH());
 
             $this->commit();
             return ["exito"];
@@ -828,17 +860,53 @@ class ModeloHospitalizacion extends ModelBase
         try {
             $this->beginTransaction();
 
-            // editar hospitalización
+            $this->setSQL("SELECT fecha_hora_inicio, estado
+                           FROM hospitalizacion
+                           WHERE id_hospitalizacion = :id FOR UPDATE");
+            $hospitalizacion = $this->search(['id' => $this->getIdH()], false);
+            if (!$hospitalizacion || $hospitalizacion['estado'] !== 'Pendiente') {
+                throw new \DomainException("La hospitalización no existe o ya fue cerrada.");
+            }
+
+            $zona = new \DateTimeZone('America/Caracas');
+            $inicio = new \DateTimeImmutable($hospitalizacion['fecha_hora_inicio'], $zona);
+            $fin = new \DateTimeImmutable($this->getFechaHoraFinal(), $zona);
+            $segundos = $fin->getTimestamp() - $inicio->getTimestamp();
+            if ($segundos <= 0) {
+                throw new \DomainException("La fecha de inicio de la hospitalización no es válida.");
+            }
+
+            $horas = $segundos / 3600;
+            $monto = round($horas * $this->getTarifaHora(), 2);
+            $montoME = round($horas * $this->getTarifaHoraME(), 2);
+
+            $this->setSQL("SELECT COALESCE(SUM(i.precio * ih.cantidad), 0) AS total_insumos
+                           FROM insumodehospitalizacion ih
+                           INNER JOIN entrada_insumo ei ON ei.id_entradaDeInsumo = ih.id_entradaDeInsumo
+                           INNER JOIN insumo i ON i.id_insumo = ei.id_insumo
+                           WHERE ih.id_hospitalizacion = :id");
+            $insumos = $this->search(['id' => $this->getIdH()], false);
+            $totalInsumosME = round((float)($insumos['total_insumos'] ?? 0), 2);
+            $tasa = (float)tasaCambioActual();
+            if (!is_finite($tasa) || $tasa <= 0) {
+                throw new \RuntimeException("No se pudo obtener una tasa de cambio válida.");
+            }
+
+            $total = round($monto + ($totalInsumosME * $tasa), 2);
+            $totalME = round($montoME + $totalInsumosME, 2);
+
             $sql = "UPDATE hospitalizacion SET precio_horas = :precio_horas ,precio_horas_MoEx = :precio_horas_me ,total= :total ,total_MoEx = :total_me ,fecha_hora_final = :fecha_hora_final WHERE id_hospitalizacion = :id";
             $this->setSQL($sql);
             $data = [
-                'precio_horas' => $this->getMonto(),
-                'precio_horas_me' => $this->getMontoME(),
-                'total' => $this->getTotal(),
-                'total_me' => $this->getTotalME(),
+                'precio_horas' => $monto,
+                'precio_horas_me' => $montoME,
+                'total' => $total,
+                'total_me' => $totalME,
                 'fecha_hora_final' => $this->getFechaHoraFinal(),
             ];
-            $this->update($data, $this->getIdH());
+            if (!$this->update($data, $this->getIdH())) {
+                throw new \RuntimeException("No se pudieron guardar los importes de la hospitalización.");
+            }
 
             $datosControl = $this->datosControl();
 
@@ -883,9 +951,9 @@ class ModeloHospitalizacion extends ModelBase
 
             $this->commit();
             return "exito";
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             $this->rollBack();
-            return $e->getMessage();
+            throw $e;
         }
     }
     public function semaforo()
@@ -911,6 +979,70 @@ class ModeloHospitalizacion extends ModelBase
         }
         if (!isset($_SESSION['id_usuario']) && $idUsuario === null) {
             throw new \Exception('No hay sesión activa o usuario no autenticado.');
+        }
+    }
+
+    private function descontarLoteDisponible($idInsumo, $cantidad)
+    {
+        $this->setSQL("SELECT ei.id_entradaDeInsumo
+                       FROM entrada_insumo ei
+                       INNER JOIN entrada e ON e.id_entrada = ei.id_entrada
+                       INNER JOIN insumo i ON i.id_insumo = ei.id_insumo
+                       WHERE ei.id_insumo = :id_insumo
+                         AND ei.cantidad_disponible >= :cantidad
+                         AND ei.fechaDeVencimiento > CURDATE()
+                         AND e.estado = 'ACT' AND i.estado = 'ACT'
+                       ORDER BY e.fechaDeIngreso ASC, ei.id_entradaDeInsumo ASC
+                       LIMIT 1 FOR UPDATE");
+        $lote = $this->search([
+            'id_insumo' => (int)$idInsumo,
+            'cantidad' => (int)$cantidad,
+        ], false);
+        if (empty($lote['id_entradaDeInsumo'])) {
+            return false;
+        }
+
+        $this->setSQL("UPDATE entrada_insumo
+                       SET cantidad_disponible = cantidad_disponible - :cantidad
+                       WHERE id_entradaDeInsumo = :id AND cantidad_disponible >= :minimo");
+        if ($this->updateAffectedRows([
+            'cantidad' => (int)$cantidad,
+            'minimo' => (int)$cantidad,
+        ], $lote['id_entradaDeInsumo']) !== 1) {
+            throw new \DomainException("El stock cambió durante la operación. Intente nuevamente.");
+        }
+        return $lote;
+    }
+
+    private function descontarLoteExistente($idEntrada, $idInsumo, $cantidad): void
+    {
+        $this->setSQL("UPDATE entrada_insumo ei
+                       INNER JOIN entrada e ON e.id_entrada = ei.id_entrada
+                       INNER JOIN insumo i ON i.id_insumo = ei.id_insumo
+                       SET ei.cantidad_disponible = ei.cantidad_disponible - :cantidad
+                       WHERE ei.id_entradaDeInsumo = :id
+                         AND ei.id_insumo = :id_insumo
+                         AND ei.cantidad_disponible >= :minimo
+                         AND ei.fechaDeVencimiento > CURDATE()
+                         AND e.estado = 'ACT' AND i.estado = 'ACT'");
+        if ($this->updateAffectedRows([
+            'cantidad' => (int)$cantidad,
+            'id_insumo' => (int)$idInsumo,
+            'minimo' => (int)$cantidad,
+        ], $idEntrada) !== 1) {
+            throw new \DomainException("El lote de origen no tiene stock vigente suficiente.");
+        }
+    }
+
+    private function devolverLoteHospitalizacion($idEntrada, $cantidad): void
+    {
+        $this->setSQL("UPDATE entrada_insumo
+                       SET cantidad_disponible = cantidad_disponible + :cantidad
+                       WHERE id_entradaDeInsumo = :id");
+        if ($this->updateAffectedRows([
+            'cantidad' => (int)$cantidad,
+        ], $idEntrada) !== 1) {
+            throw new \DomainException("No se pudo devolver el insumo al lote de origen.");
         }
     }
 
@@ -1231,46 +1363,66 @@ class ModeloHospitalizacion extends ModelBase
 
     public function setMonto($monto)
     {
-        if (!preg_match('/^(?!0$)(?!1$)\d+([.,]\d+)?$/', $monto)) {
-            throw new \InvalidArgumentException('El monto no es válido.');
-        }
-        if ((int)$monto <= 0) {
-            throw new \InvalidArgumentException('El monto debe ser mayor que cero.');
-        }
-        $this->monto = (int)$monto;
+        $this->monto = $this->validarImporte($monto, 'El monto');
     }
 
     public function setMontoME($montoME)
     {
-        if (!preg_match('/^(?!0$)(?!1$)\d+([.,]\d+)?$/', $montoME)) {
-            throw new \InvalidArgumentException('El monto no es válido.');
-        }
-        if ((int)$montoME <= 0) {
-            throw new \InvalidArgumentException('El monto debe ser mayor que cero.');
-        }
-        $this->montoME = (int)$montoME;
+        $this->montoME = $this->validarImporte($montoME, 'El monto');
     }
 
     public function setTotal($total)
     {
-        if (!preg_match('/^(?!0$)(?!1$)\d+([.,]\d+)?$/', $total)) {
-            throw new \InvalidArgumentException('El total no es válido.');
-        }
-        if ((int)$total <= 0) {
-            throw new \InvalidArgumentException('El total debe ser mayor que cero.');
-        }
-        $this->total = (int)$total;
+        $this->total = $this->validarImporte($total, 'El total');
     }
 
     public function setTotalME($totalME)
     {
-        if (!preg_match('/^(?!0$)(?!1$)\d+([.,]\d+)?$/', $totalME)) {
-            throw new \InvalidArgumentException('El totalME no es válido.');
+        $this->totalME = $this->validarImporte($totalME, 'El total');
+    }
+
+    private function validarImporte($valor, string $campo): float
+    {
+        if (!is_scalar($valor) || !preg_match('/^\d+(?:[.,]\d{1,2})?$/', (string)$valor)) {
+            throw new \InvalidArgumentException("$campo no es válido.");
         }
-        if ((int)$totalME <= 0) {
-            throw new \InvalidArgumentException('El totalME debe ser mayor que cero.');
+        $importe = (float)str_replace(',', '.', (string)$valor);
+        if (!is_finite($importe) || $importe <= 0 || $importe > 9999999999.99) {
+            throw new \InvalidArgumentException("$campo debe ser positivo y no exceder el límite permitido.");
         }
-        $this->totalME = (int)$totalME;
+        return round($importe, 2);
+    }
+
+    public function setTarifaHora($tarifa): void
+    {
+        $this->tarifaHora = $this->validarTarifa($tarifa);
+    }
+
+    public function setTarifaHoraME($tarifa): void
+    {
+        $this->tarifaHoraME = $this->validarTarifa($tarifa);
+    }
+
+    private function validarTarifa($valor): float
+    {
+        if (!is_scalar($valor) || !preg_match('/^\d+(?:[.,]\d{1,6})?$/', (string)$valor)) {
+            throw new \InvalidArgumentException("La tarifa por hora no es válida.");
+        }
+        $tarifa = (float)str_replace(',', '.', (string)$valor);
+        if (!is_finite($tarifa) || $tarifa <= 0 || $tarifa > 9999999999.99) {
+            throw new \InvalidArgumentException("La tarifa por hora debe ser positiva y válida.");
+        }
+        return $tarifa;
+    }
+
+    public function getTarifaHora(): float
+    {
+        return $this->tarifaHora;
+    }
+
+    public function getTarifaHoraME(): float
+    {
+        return $this->tarifaHoraME;
     }
     public function setPatologiasId($patologias)
     {

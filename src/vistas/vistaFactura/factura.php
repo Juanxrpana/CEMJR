@@ -91,9 +91,9 @@ $idHospitalizacion = isset($_GET['idH']) ? preg_replace('/[^0-9]/', '', (string)
                     <!-- El submit se cancela en f.js: buscar nunca recarga la página. -->
                     <form id="form-buscador-factura" class="d-flex justify-content-end" autocomplete="off" novalidate>
                         <input class="form-control input-buscar tamaño-input-buscar" type="text" name="cedula"
-                            placeholder="Cédula del paciente (7-8 dígitos)" id="input-cedula-paciente" required
-                            maxlength="13" minlength="7" inputmode="numeric"
-                            pattern="[0-9]{7,8}(-R[0-9]{1,2})?"
+                            placeholder="Cédula del paciente (6-8 dígitos)" id="input-cedula-paciente" required
+                            maxlength="13" minlength="6" inputmode="numeric"
+                            pattern="[0-9]{6,8}(-R[0-9]{1,2})?"
                             oninput="javascript: this.value = this.value.toUpperCase().replace(/[^0-9R-]/g, '');">
 
                         <button type="submit" class="btn btn-buscar " title="Buscar">

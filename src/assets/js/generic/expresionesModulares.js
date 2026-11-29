@@ -63,6 +63,10 @@ const expresiones = {
         expresion: /^(0?)(412|414|416|424|426|422|212|24[1-9]|25[1-9])\d{7}$/,
         mensajeError: 'El Teléfono solo debe contener y comen números, comenzando con "0412 o 0414 o 0416 o 0424 o 0426 o 0422',
     },
+    telefonoPaciente: {
+        expresion: /^0(412|422|414|416|424|426)\d{7}$/,
+        mensajeError: "El teléfono del paciente debe comenzar con 0412, 0422, 0414, 0416, 0424 o 0426.",
+    },
     direccion: {
         expresion: /^[A-Za-zÁÉÍÓÚÑáéíóúñ0-9\s.,#\-°]{10,150}$/,
         mensajeError: "La dirección debe tener entre 10 y 150 caracteres.",
@@ -386,7 +390,7 @@ function validarElemento(input, formulario, campos) {
         return valido;
     }
 
-    const definicion = expresiones[nameInput];
+    const definicion = expresiones[input.dataset.regla || nameInput];
 
     // Un campo sin regla explícita no debe bloquear el envío.
     if (!definicion?.expresion) {

@@ -457,8 +457,19 @@ class ModeloFactura extends ModelBase
 		}
 
 		if ($disponible < $cantidad) {
+			$this->setSQL("SELECT COALESCE(SUM(ei.cantidad_disponible), 0) AS total
+				FROM entrada_insumo ei
+				INNER JOIN entrada e ON e.id_entrada = ei.id_entrada
+				INNER JOIN insumo i ON i.id_insumo = ei.id_insumo
+				WHERE ei.id_insumo = :id_insumo
+					AND ei.cantidad_disponible > 0
+					AND (ei.fechaDeVencimiento <= CURDATE() OR e.estado <> 'ACT' OR i.estado <> 'ACT')");
+			$noElegible = $this->search(['id_insumo' => $id_insumo], false);
+			$mensajeLotes = (int)($noElegible['total'] ?? 0) > 0
+				? ' No se utilizarán existencias de lotes vencidos o inactivos.'
+				: '';
 			throw new \DomainException(
-				"El insumo seleccionado no tiene stock suficiente. Disponible: $disponible, solicitado: $cantidad."
+				"Stock vigente insuficiente para el insumo. Disponible: $disponible, solicitado: $cantidad.$mensajeLotes"
 			);
 		}
 
@@ -605,7 +616,7 @@ class ModeloFactura extends ModelBase
 
 			if (!empty($this->getIdCita())) {
 				// Bloqueo pesimista de fila seguro.
-				$this->setSQL("SELECT estado FROM cita WHERE id_cita = :id FOR UPDATE");
+				$this->setSQL("SELECT estado, fecha, (fecha = CURRENT_DATE) AS es_hoy FROM cita WHERE id_cita = :id FOR UPDATE");
 				$cita = $this->search(['id' => $this->getIdCita()], false);
 
 				if (!$cita) {
@@ -613,6 +624,9 @@ class ModeloFactura extends ModelBase
 				}
 				if (($cita['estado'] ?? '') === 'Realizadas') {
 					throw new \DomainException("La cita ya fue facturada.");
+				}
+				if (($cita['estado'] ?? '') !== 'Pendiente' || (int)($cita['es_hoy'] ?? 0) !== 1) {
+					throw new \DomainException("Solo se puede facturar una cita pendiente de hoy.");
 				}
 
 				// La condición de estado evita que dos peticiones simultáneas
@@ -787,24 +801,11 @@ class ModeloFactura extends ModelBase
 						// cumple y se aborta en lugar de dejar el stock negativo.
 						$this->setSQL("UPDATE entrada_insumo
                             SET cantidad_disponible = cantidad_disponible - :c
-                            WHERE id_entradaDeInsumo = :id AND cantidad_disponible >= :c");
-// :id lo enlaza update(); no debe ir en el array o se enlaza dos veces
-						// y PDO lanza "Invalid parameter number".
-						// :c y :c2 son marcadores distintos a propósito. Un mismo nombre
-						// repetido funciona con EMULATE_PREPARES=true (valor por defecto
-						// de PDO en MySQL) pero lanza HY093 si alguien lo desactiva:
-						// mejor no depender de una configuración implícita.
-						$this->setSQL("UPDATE entrada_insumo
-                            SET cantidad_disponible = cantidad_disponible - :c
                             WHERE id_entradaDeInsumo = :id AND cantidad_disponible >= :c2");
-						$this->update([
+								if ($this->updateAffectedRows([
 							'c' => $lote['cantidad'],
 							'c2' => $lote['cantidad']
-						], $lote['id_entradaDeInsumo']);
-
-						$this->setSQL("SELECT cantidad_disponible FROM entrada_insumo WHERE id_entradaDeInsumo = :id");
-						$tras = $this->search(['id' => $lote['id_entradaDeInsumo']], false);
-						if ((int)($tras['cantidad_disponible'] ?? -1) < 0) {
+								], $lote['id_entradaDeInsumo']) !== 1) {
 							throw new \DomainException("El stock del insumo cambió durante la operación. Intente de nuevo.");
 						}
 					}
@@ -826,9 +827,14 @@ class ModeloFactura extends ModelBase
 			$sumaMontos = array_sum($montosPago);
 			$diferencia = round($totalReal - $sumaMontos, 2);
 
-			if ($totalReal > 0 && abs($diferencia) > 0.10) {
+			if ($totalReal > 0 && $diferencia > 0.10) {
 				throw new \DomainException(
-					"La suma de los montos de pago ($sumaMontos BS) no cubre el total de la factura ($totalReal BS)."
+					"Falta cubrir " . number_format($diferencia, 2, '.', '') . " Bs del total de la factura."
+				);
+			}
+			if ($totalReal > 0 && $diferencia < -0.10) {
+				throw new \DomainException(
+					"El pago excede el total de la factura por " . number_format(abs($diferencia), 2, '.', '') . " Bs."
 				);
 			}
 
@@ -1126,7 +1132,7 @@ class ModeloFactura extends ModelBase
 			$texto = str_replace(',', '.', $texto);
 		}
 
-		if (!is_numeric($texto)) {
+		if (!preg_match('/^\d+(?:\.\d{1,2})?$/', $texto)) {
 			throw new \InvalidArgumentException("El total es inválido.");
 		}
 
