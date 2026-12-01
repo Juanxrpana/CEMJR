@@ -124,15 +124,13 @@ class ModeloPerfil extends ModelBase
 	{
 		try {
 			$data = ['id_usuario' => $this->getIdUsuario()];
-			$sql = "SELECT *,u.usuario as user FROM segurity.usuario u INNER JOIN bd.personal p ON p.usuario = u.id_usuario WHERE u.id_usuario = :id_usuario";
+			$sql = "SELECT u.id_usuario,u.id_rol,u.imagen,u.correo,u.estado,p.id_personal,p.nacionalidad,p.cedula,p.nombre,p.apellido,p.telefono,p.tipodecategoria,p.id_especialidad, u.usuario as user FROM segurity.usuario u INNER JOIN bd.personal p ON p.usuario = u.id_usuario WHERE u.id_usuario = :id_usuario";
 			$this->setSQL($sql);
 			return $this->search($data);
 		} catch (\Exception $e) {
 			return $e->getMessage();
 		}
 	}
-
-
 
 	public function update_perfil()
 	{
