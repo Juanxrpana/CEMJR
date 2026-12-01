@@ -38,6 +38,10 @@
 
     /* Touch target mínimo */
     --tt: 44px;
+
+    /* Barras de desplazamiento estándar (claro) */
+    --scroll-thumb: #387adf;
+    --scroll-track: #e9eef4;
 }
 
 [data-theme="dark"] {
@@ -49,6 +53,9 @@
                 0 14px 32px rgba(0, 0, 0, 0.52);
     --ring: 0 0 0 3px rgba(120, 170, 245, 0.45);
     --ring-strong: 0 0 0 3px rgba(120, 170, 245, 0.65);
+
+    --scroll-thumb: #5b9bf0;
+    --scroll-track: #1b2634;
 }
 
 /* ── 2. Cero scroll horizontal ───────────────────────────────────────────── */
@@ -831,4 +838,165 @@ body.sidenav-open::after {
         transition-duration: 0.01ms !important;
         scroll-behavior: auto !important;
     }
+}
+
+/* ── 10. Barras de desplazamiento estándar (claro/oscuro) ────────────────
+   Antes style.css aplicaba a * un thumb claro sobre pista azul y las
+   barras casi no se veían. Aquí se fija un tamaño y un contraste común. */
+html,
+body,
+.sidenav,
+.modal-body,
+.table-responsive,
+#datosTable,
+.dataTables_scrollBody,
+.scrollable {
+    scrollbar-width: auto;
+    scrollbar-color: var(--scroll-thumb) var(--scroll-track);
+}
+
+*::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+}
+
+*::-webkit-scrollbar-track {
+    background-color: var(--scroll-track);
+}
+
+*::-webkit-scrollbar-thumb {
+    background-color: var(--scroll-thumb);
+    border-radius: 999px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+    background-color: #2f6bc7;
+}
+
+[data-theme="dark"] *::-webkit-scrollbar-thumb:hover {
+    background-color: #7fb3f5;
+}
+
+/* ── 11. Modo oscuro: superficies neutras y azul como acento ───────────── */
+[data-theme="dark"] .sidenav,
+[data-theme="dark"] .navbarHorizontal {
+    background-color: var(--color-bg-sidebar) !important;
+    color: var(--color-text-card);
+}
+
+[data-theme="dark"] .sidenav a {
+    color: var(--color-text-card) !important;
+}
+
+[data-theme="dark"] .sidenav a:hover,
+[data-theme="dark"] .sidenav .active {
+    color: #ffffff !important;
+    background-color: rgba(56, 122, 223, 0.28);
+}
+
+[data-theme="dark"] .card,
+[data-theme="dark"] .list-group-item,
+[data-theme="dark"] .dropdown-menu,
+[data-theme="dark"] .accordion-item {
+    background-color: var(--color-bg-card);
+    color: var(--color-text-card);
+    border-color: var(--color-border);
+}
+
+[data-theme="dark"] .dropdown-item {
+    color: var(--color-text-card);
+}
+
+[data-theme="dark"] .dropdown-item:hover,
+[data-theme="dark"] .dropdown-item:focus {
+    color: var(--color-text-card);
+    background-color: var(--color-surface);
+}
+
+[data-theme="dark"] .accordion-button {
+    color: var(--color-text-card);
+    background-color: var(--color-bg-card);
+}
+
+[data-theme="dark"] .accordion-button:not(.collapsed) {
+    color: var(--color-text-card);
+    background-color: var(--color-surface);
+}
+
+[data-theme="dark"] .table {
+    --bs-table-color: var(--color-text-card);
+    --bs-table-bg: transparent;
+    --bs-table-border-color: var(--color-border);
+    --bs-table-striped-bg: rgba(255, 255, 255, 0.04);
+    --bs-table-striped-color: var(--color-text-card);
+    --bs-table-hover-bg: rgba(255, 255, 255, 0.06);
+    --bs-table-hover-color: var(--color-text-card);
+    color: var(--color-text-card);
+}
+
+[data-theme="dark"] .table > :not(caption) > * > * {
+    border-color: var(--color-border);
+}
+
+[data-theme="dark"] .div-tabla,
+[data-theme="dark"] .div-tablaReportes,
+[data-theme="dark"] .btnRetroceder,
+[data-theme="dark"] .btnOtrosServ,
+[data-theme="dark"] .contenedorNumber,
+[data-theme="dark"] .input-number,
+[data-theme="dark"] .btn-User,
+[data-theme="dark"] .input-disabled:disabled {
+    background-color: var(--color-bg-card);
+    color: var(--color-text-card);
+    border-color: var(--color-border);
+}
+
+[data-theme="dark"] .btn-modals:hover,
+[data-theme="dark"] .btn-modals-cancelar:hover {
+    background-color: var(--color-surface);
+    color: var(--color-text-card);
+}
+
+[data-theme="dark"] .input-custom.valido {
+    background-color: rgba(40, 167, 69, 0.16) !important;
+}
+
+[data-theme="dark"] .input-custom.invalido {
+    background-color: rgba(220, 53, 69, 0.16) !important;
+}
+
+[data-theme="dark"] .user-menu-dropdown .dropdown-menu {
+    background-color: var(--color-bg-card);
+    border-color: var(--color-border);
+}
+
+[data-theme="dark"] :where(.form-control, .form-select, textarea) {
+    background-color: var(--color-surface);
+    color: var(--color-text-card);
+    border-color: var(--color-border);
+}
+
+[data-theme="dark"] :where(.input-group-text, .page-link) {
+    background-color: var(--color-surface);
+    color: var(--color-text-card);
+    border-color: var(--color-border);
+}
+
+[data-theme="dark"] .notif-dropdown {
+    border-color: var(--color-border);
+}
+
+[data-theme="dark"] :where(.text-dark, .text-black, .text-body) {
+    color: var(--color-text-card) !important;
+}
+
+[data-theme="dark"] :where(.bg-white, .bg-light) {
+    background-color: var(--color-surface) !important;
+    color: var(--color-text-card);
+}
+
+[data-theme="dark"] .border {
+    border-color: var(--color-border) !important;
 }

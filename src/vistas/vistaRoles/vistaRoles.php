@@ -16,6 +16,7 @@
 
     <input type="hidden" name="urlBase" id="urlBase" value="<?= $urlBase ?>">
     <input type="hidden" name="id_usuario" id="id_usuario_session" value="<?= $_SESSION['id_usuario'] ?>">
+    <input type="hidden" name="id_rol_sesion" id="id_rol_sesion" value="<?= hashId((int)($_SESSION['id_rol'] ?? 0)) ?>">
 
     <div class="caja-contenedor-tabla fondo-tabla p-3 mb-3 m-auto" style="width: 95%; ">
 

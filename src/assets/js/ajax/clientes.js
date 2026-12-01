@@ -38,6 +38,39 @@ const fnTextInfo = document.getElementById("fn-text");
 const direccionTextInfo = document.getElementById("direccion-text");
 let dataCustomer = [];
 
+/** Texto visible para un dato del modal; los vacíos se muestran como "—". */
+const textoInfo = (valor) => {
+  const texto = String(valor ?? "").trim();
+  return texto === "" ? "—" : texto;
+};
+
+/** Edad en años a partir de la fecha de nacimiento (YYYY-MM-DD). */
+const calcularEdadTexto = (fechaNacimiento) => {
+  const coincidencia = /^(\d{4})-(\d{2})-(\d{2})/.exec(
+    String(fechaNacimiento ?? "").trim(),
+  );
+  if (!coincidencia) return "—";
+
+  const nacimiento = new Date(
+    Number(coincidencia[1]),
+    Number(coincidencia[2]) - 1,
+    Number(coincidencia[3]),
+  );
+  if (Number.isNaN(nacimiento.getTime())) return "—";
+
+  const hoy = new Date();
+  let edad = hoy.getFullYear() - nacimiento.getFullYear();
+  const mes = hoy.getMonth() - nacimiento.getMonth();
+  if (mes < 0 || (mes === 0 && hoy.getDate() < nacimiento.getDate())) edad--;
+
+  return edad >= 0 ? `${edad} años` : "—";
+};
+
+const setInfoTexto = (id, valor) => {
+  const elemento = document.getElementById(id);
+  if (elemento) elemento.textContent = textoInfo(valor);
+};
+
 //searchObectPattiens es para buscar los datos de un paciente especifico y retornar el objeto
 const searchObectCustomer = (id) =>
   dataCustomer.find((data) => data.id_cliente == id);
@@ -45,8 +78,21 @@ const searchObectCustomer = (id) =>
 //show info pacientes especifico
 const infoCustomer = (id) => {
   let customer = searchObectCustomer(id);
-  fnTextInfo.innerText = customer.fn;
-  direccionTextInfo.innerText = customer.direccion;
+  if (!customer) return;
+
+  const cedulaCliente = [customer.nacionalidad, customer.cedula]
+    .filter(Boolean)
+    .join("-");
+  setInfoTexto("info-cliente-cedula", cedulaCliente);
+  setInfoTexto("info-cliente-nombre", customer.nombre);
+  setInfoTexto("info-cliente-apellido", customer.apellido);
+  setInfoTexto("info-cliente-telefono", customer.telefono);
+  setInfoTexto("info-cliente-genero", customer.genero);
+  setInfoTexto("info-cliente-edad", calcularEdadTexto(customer.fn));
+  if (fnTextInfo) fnTextInfo.textContent = textoInfo(customer.fn);
+  if (direccionTextInfo) {
+    direccionTextInfo.textContent = textoInfo(customer.direccion);
+  }
 };
 
 //read

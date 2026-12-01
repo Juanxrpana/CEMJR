@@ -181,6 +181,55 @@ function validarHorariosDisponlibles($datos)
 	}
 }
 
+// Avisa si el paciente ya tiene una cita con el mismo doctor ese día.
+// No bloquea: devuelve la coincidencia para que el cajero decida continuar.
+function advertenciaCitaMismoDia()
+{
+	ob_start();
+
+	if (empty($_POST)) {
+		responderJson(['ok' => false, 'error' => "Error al realizar la petición :("], 409);
+	}
+
+	try {
+		$idPaciente = intval(unhashId(trim((string)($_POST['id_paciente'] ?? ''))));
+		$idDoctor   = intval(unhashId(trim((string)($_POST['id_doctor'] ?? ''))));
+		$fecha      = trim((string)($_POST['fecha'] ?? ''));
+
+		$idCitaExcluir = 0;
+		$idCitaHash = trim((string)($_POST['id_cita_excluir'] ?? ''));
+		if ($idCitaHash !== '' && esHashIdValido($idCitaHash)) {
+			$idCitaExcluir = intval(unhashId($idCitaHash));
+		}
+
+		$cita = new ModeloCita();
+		$cita->setIdPaciente($idPaciente);
+		$cita->setIdDoctor($idDoctor);
+		$cita->setFecha($fecha);
+
+		$coincidencia = $cita->citasMismoDiaPacienteDoctor(
+			$idPaciente,
+			$idDoctor,
+			$fecha,
+			$idCitaExcluir
+		);
+
+		if (!is_array($coincidencia) || empty($coincidencia)) {
+			responderJson(['ok' => true, 'existe' => false]);
+		}
+
+		responderJson([
+			'ok'     => true,
+			'existe' => true,
+			'hora'   => $coincidencia['hora'] ?? '',
+			'estado' => $coincidencia['estado'] ?? '',
+			'doctor' => $coincidencia['doctor_nombre'] ?? '',
+		]);
+	} catch (InvalidArgumentException $e) {
+		responderJson(['ok' => false, 'error' => $e->getMessage()], 409);
+	}
+}
+
 //emite una respuesta JSON sin incluir salida accidental de PHP.
 function responderJson($datos, $codigo = 200)
 {

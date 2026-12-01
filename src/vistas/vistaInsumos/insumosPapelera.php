@@ -23,7 +23,7 @@
           <tr>
             <th class="text-dark">Nombre</th>
             <th class="text-dark">Descripción</th>
-            <th class="text-dark">Precio</th>
+            <th class="text-dark">Precio USD</th>
             <th class="text-dark">Cantidad</th>
             <th class="text-dark">Stock Mínimo</th>
             <th class="text-dark">Acciones</th>

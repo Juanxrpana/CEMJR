@@ -220,6 +220,14 @@ class ModeloRoles extends ModelBase
                 throw new \Exception("El id del rol no existe");
             }
 
+            if ((int)$id_rol === (int)($_SESSION['id_rol'] ?? 0)) {
+                throw new \DomainException("No puede modificar el rol que tiene asignado su propio usuario.");
+            }
+
+            if ($this->esSuperadmin($id_rol)) {
+                throw new \DomainException("El rol Superadmin no se puede modificar.");
+            }
+
             // 2. Validar nombre duplicado (si el nombre cambió)
             $nombreNuevo = $this->getNombre();
             // Asumiendo que validarRol devuelve true si el nombre ya existe en OTRO registro
@@ -289,6 +297,19 @@ class ModeloRoles extends ModelBase
                 throw new \Exception("El id del rol no existe");
             }
 
+            if ((int)$this->getIdRol() === (int)($_SESSION['id_rol'] ?? 0)) {
+                throw new \DomainException("No puede eliminar el rol que tiene asignado su propio usuario.");
+            }
+
+            if ($this->esSuperadmin()) {
+                throw new \DomainException("El rol Superadmin no se puede eliminar.");
+            }
+
+            $usuariosAsignados = $this->contarUsuariosRol();
+            if ($usuariosAsignados > 0) {
+                throw new \DomainException("No se puede eliminar el rol porque tiene {$usuariosAsignados} usuario(s) asignado(s). Reasígnelos primero.");
+            }
+
             $sql = "UPDATE rol SET  estado ='DES' WHERE id_rol = :id";
             $this->setSQL($sql);
 
@@ -297,6 +318,40 @@ class ModeloRoles extends ModelBase
         } catch (\Exception $e) {
             return $e->getMessage();
         }
+    }
+
+    /**
+     * Indica si un rol es el Superadmin del sistema.
+     * Se consulta por nombre para no depender de un id fijo.
+     */
+    public function esSuperadmin($idRol = null): bool
+    {
+        $id = (int)($idRol ?? $this->getIdRol());
+        if ($id <= 0) {
+            return false;
+        }
+
+        $this->setSQL("SELECT nombre FROM rol WHERE id_rol = :id_rol");
+        $rol = $this->search(['id_rol' => $id], false);
+
+        return !empty($rol) && strcasecmp(trim((string)$rol['nombre']), 'Superadmin') === 0;
+    }
+
+    /**
+     * Cantidad de usuarios (de cualquier estado) que tienen asignado el rol.
+     * Se usa para impedir que un rol con usuarios quede huérfano al eliminarlo.
+     */
+    public function contarUsuariosRol($idRol = null): int
+    {
+        $id = (int)($idRol ?? $this->getIdRol());
+        if ($id <= 0) {
+            return 0;
+        }
+
+        $this->setSQL("SELECT COUNT(*) AS total FROM usuario WHERE id_rol = :id_rol");
+        $resultado = $this->search(['id_rol' => $id], false);
+
+        return (int)($resultado['total'] ?? 0);
     }
 
     // ── PÚBLICOS QUE LLAMAN A LAS PRIVADAS \────────────────────

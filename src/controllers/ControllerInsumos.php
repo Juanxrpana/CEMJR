@@ -57,7 +57,7 @@ function vencidos()
 	$limite = isset($_GET['length']) ? (int)$_GET['length'] : 10;
 	$buscar = isset($_GET['search']['value']) ? $_GET['search']['value'] : '';
 
-	$columnasMapeadas = ['nombre', 'proveedor', 'fechaDeIngreso', 'fechaDeVencimiento', 'cantidad_entrada', 'precio_entrada', 'numero_de_lote'];
+	$columnasMapeadas = ['nombre', 'proveedor', 'fechaDeIngreso', 'fechaDeVencimiento', 'cantidad_entrada', 'precio_entrada', 'precio_entrada', 'numero_de_lote'];
 
 	$colIndex = isset($_GET['order'][0]['column']) ? (int)$_GET['order'][0]['column'] : 0;
 
@@ -72,7 +72,16 @@ function vencidos()
 	$sanetizar = new ModeloSanetizarJSON();
 	$sanetizar->setHashKeys(['id_insumo', 'id_insumo_e', 'id_entradaDeInsumo', 'id_entrada', 'id_proveedor']);
 
-	$vencidos = $sanetizar->sanitizeRecursive($modeloInsumo->InsumosVencidos($inicio, $limite, $buscar, $ordenColumna, $ordenDir));
+	$vencidos = $modeloInsumo->InsumosVencidos($inicio, $limite, $buscar, $ordenColumna, $ordenDir);
+	$tasa = (float)tasaCambioActual();
+	if (is_array($vencidos)) {
+		foreach ($vencidos as &$vencido) {
+			$precioUsd = (float)($vencido['precio_entrada'] ?? 0);
+			$vencido['precio_entrada_bs'] = $tasa > 0 ? $precioUsd * $tasa : 0;
+		}
+		unset($vencido);
+	}
+	$vencidos = $sanetizar->sanitizeRecursive($vencidos);
 
 	$totalRegistros = $modeloInsumo->contarTotalInsumosVencidos();
 	$totalFiltrados = !empty($buscar) ? $modeloInsumo->contarTotalInsumosVencidos($buscar) : $totalRegistros;
@@ -446,6 +455,7 @@ function editar()
 
 function papelera($parametro)
 {
+	$vistaActiva = "insumosPapelera";
 	require_once './src/vistas/vistaInsumos/insumosPapelera.php';
 }
 

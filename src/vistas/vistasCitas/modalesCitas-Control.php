@@ -12,6 +12,8 @@
                     <strong>Tiempo restante: <span id="cuenta-regresiva" class="badge bg-danger fs-6">05:00</span></strong>
                 </div>
 
+                <div id="avisoCitaDuplicada" class="alert alert-info d-none mb-3" role="status"></div>
+
                 <input type="hidden" name="id_usuario" value="<?= $_SESSION['id_usuario'] ?>">
 
                 <input type="hidden" id="id_paciente" name="id_paciente">

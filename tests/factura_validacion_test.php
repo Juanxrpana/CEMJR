@@ -97,10 +97,11 @@ esperaAceptado(function () { modelo()->setDoctores(['12', null]); }, 'doctores v
 
 echo "\n=== Total y referencia ===\n";
 esperaAceptado(function () { modelo()->setTotal('3650.50'); }, 'total valido');
-esperaError(function () { modelo()->setTotal('0'); }, 'total en cero');
-esperaError(function () { modelo()->setTotal('1'); }, 'total en uno');
-esperaError(function () { modelo()->setTotal('-100'); }, 'total negativo');
-esperaError(function () { modelo()->setTotal('abc'); }, 'total no numerico');
+esperaAceptado(function () { modelo()->setTotal('0'); }, 'total en cero (se ignora, el real sale del detalle)');
+esperaAceptado(function () { modelo()->setTotal('1'); }, 'total en uno');
+esperaAceptado(function () { modelo()->setTotal('1.00'); }, 'total con decimales');
+esperaError(function () { modelo()->setTotal('-100'); }, 'total negativo rechazado');
+esperaError(function () { modelo()->setTotal('abc'); }, 'total no numerico rechazado');
 
 esperaAceptado(function () { modelo()->setReferencia('1234'); }, 'referencia de 4 digitos');
 esperaError(function () { modelo()->setReferencia('123'); }, 'referencia de 3 digitos');

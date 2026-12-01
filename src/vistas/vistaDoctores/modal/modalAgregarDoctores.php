@@ -186,7 +186,7 @@
                                 </svg>
                             </span>
                         </div>
-                        <p class="error-msg d-none">La patología debe tener mínimo 3 letras</p>
+                        <p class="error-msg d-none">Seleccione una especialidad</p>
                     </div>
 
                     <label class="label-custom">Usuario</label>
@@ -265,7 +265,7 @@
                                 </svg>
                             </span>
                         </div>
-                        <p class="error-msg d-none">La patología debe tener mínimo 3 letras</p>
+                        <p class="error-msg d-none">Seleccione un rol</p>
                     </div>
 
 
@@ -404,7 +404,7 @@
                     </div>
 
 
-                    <label class="label-custom">Seleccionar la Servicio Medico</label>
+                    <label class="label-custom">Seleccionar el Servicio Médico</label>
                     <div class="campo-custom">
                         <div class="input-custom">
                             <span class="icono-izq">
@@ -413,8 +413,8 @@
 
                             </span>
 
-                            <select class="form-control txt-custom select-custom input-validar inputs campo-editar" id="select-servicio" name="id_categoria">
-                                <option class="option-select-background" selected="" value="">Seleccionar el Servicio Medico</option>
+                            <select class="form-control txt-custom select-custom input-validar inputs campo-editar" id="select-servicio" name="id_servicioMedico">
+                                <option class="option-select-background" selected="" value="">Seleccionar el Servicio Médico</option>
 
                                 <!-- js -->
                             </select>

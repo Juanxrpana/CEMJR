@@ -28,9 +28,9 @@
 
 
       <div class="d-flex flex-column flex-md-row">
-        <a href="/Pacientes/papeleraPaciente" class="btn me-md-2 lista-menu-pacientes text-decoration-none <?= $vistaActiva == 'papelera' ? 'active' : '' ?>">Papelera</a>
+        <a href="/Pacientes/papeleraPaciente" class="btn me-md-2 lista-menu-pacientes text-decoration-none <?= $vistaActiva == 'pacientesPapelera' ? 'active' : '' ?>">Papelera</a>
         <a href="/Pacientes/getPacientes" class="text-decoration-none btn me-md-2 lista-menu-pacientes <?= $vistaActiva == 'pacientes' ? 'active' : '' ?>">Pacientes</a>
-        <a href="/Pacientes/getHistorialSalud" class="text-decoration-none btn me-md-2 lista-menu-pacientes <?= $vistaActiva == 'historial' ? 'active' : '' ?>">Historial de Salud</a>
+        <a href="/Pacientes/getHistorialSalud" class="text-decoration-none btn me-md-2 lista-menu-pacientes <?= $vistaActiva == 'pacientesHistorial' ? 'active' : '' ?>">Historial de Salud</a>
       </div>
 
     </div>
@@ -38,7 +38,7 @@
     <?php
     /* Aquí se cambian las tablas, depende d la vista actia  */
 
-    if ($vistaActiva == 'historial') {
+    if ($vistaActiva == 'pacientesHistorial') {
       include 'tablaHistorialSalud.php';
     } else {
 

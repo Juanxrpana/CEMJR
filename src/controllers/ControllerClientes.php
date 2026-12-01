@@ -65,7 +65,7 @@ function clientesAjax()
 
 function papelera($parametro)
 {
-    $vistaActiva = 'papelera';
+    $vistaActiva = 'clientesPapelera';
     require_once __DIR__ . "/../../src/vistas/vistaCliente/vistaCliente.php";
 }
 

@@ -3,6 +3,7 @@ import {
   alertConfirm,
   alertError,
   alertSuccess,
+  alertInfo,
   initDataTable,
   convertirHora,
   hasPermision,
@@ -37,6 +38,7 @@ addEventListener("DOMContentLoaded", function () {
   const divDataPaciente = document.getElementById("div-data-paciente");
   const inputIdPaciente = document.getElementById("id_paciente");
   const inputIdCita = document.getElementById("id_cita");
+  const avisoCitaDuplicada = document.getElementById("avisoCitaDuplicada");
   const selectServicios = document.getElementById("select-servicios");
   const divDoctor = document.getElementById("div-doctor");
   const divHorarios = document.getElementById("div-horarios");
@@ -72,6 +74,71 @@ addEventListener("DOMContentLoaded", function () {
 
   // Bandera para evitar peticiones duplicadas al hacer doble clic en un horario
   let apartandoCupo = false;
+
+  // Estado de la advertencia de cita duplicada (mismo paciente/doctor/día)
+  let advertenciaDuplicadaEnCurso = false;
+  let ultimaAdvertenciaDuplicada = "";
+
+  const mostrarAvisoCitaDuplicada = (texto) => {
+    if (!avisoCitaDuplicada) return;
+    avisoCitaDuplicada.innerText = texto;
+    avisoCitaDuplicada.classList.toggle("d-none", !texto);
+  };
+
+  /**
+   * Consulta si el paciente ya tiene una cita con el mismo doctor ese día.
+   * Es solo informativo: nunca impide guardar la cita.
+   */
+  const advertirCitaMismoDia = async () => {
+    const idPaciente = String(inputIdPaciente.value || "").trim();
+    const fecha = inputFechaCita.value;
+
+    if (!idPaciente || idPaciente === "0" || !id_doctor || !fecha) {
+      mostrarAvisoCitaDuplicada("");
+      return;
+    }
+
+    const clave = `${idPaciente}|${id_doctor}|${fecha}|${inputIdCita.value || ""}`;
+    if (advertenciaDuplicadaEnCurso || clave === ultimaAdvertenciaDuplicada) {
+      return;
+    }
+
+    advertenciaDuplicadaEnCurso = true;
+    try {
+      const form = new FormData();
+      form.append("id_paciente", idPaciente);
+      form.append("id_doctor", id_doctor);
+      form.append("fecha", fecha);
+      if (inputIdCita.value) {
+        form.append("id_cita_excluir", inputIdCita.value);
+      }
+
+      const result = await executePetition(
+        url + "/advertenciaCitaMismoDia",
+        "POST",
+        form,
+      );
+
+      if (result?.ok && result.existe) {
+        ultimaAdvertenciaDuplicada = clave;
+        const doctor = result.doctor
+          ? `el Dr. ${result.doctor}`
+          : "el doctor seleccionado";
+        const hora = result.hora
+          ? convertirHora(result.hora)
+          : "la hora registrada";
+        const texto = `Este paciente ya tiene una cita con ${doctor} el mismo día a las ${hora}.`;
+        mostrarAvisoCitaDuplicada(texto);
+        alertInfo("Cita duplicada", texto);
+      } else if (result?.ok) {
+        mostrarAvisoCitaDuplicada("");
+      }
+    } catch (error) {
+      console.error("No se pudo comprobar la cita duplicada:", error);
+    } finally {
+      advertenciaDuplicadaEnCurso = false;
+    }
+  };
 
   // Normaliza un texto eliminando acentos y pasándolo a minúsculas,
   // así los días laborables se comparan sin importar tildes (ej: "miércoles" === "miercoles")
@@ -133,6 +200,8 @@ addEventListener("DOMContentLoaded", function () {
       } else {
         divDataPaciente.classList.add("d-none");
       }
+
+      advertirCitaMismoDia();
     } catch (error) {
       alertError("Error", "Lamentablemente algo salió mal. " + error);
     }
@@ -269,6 +338,8 @@ addEventListener("DOMContentLoaded", function () {
       accordionButtonHorario.innerText = labelSeleccionado
         ? `Horarios de ${labelSeleccionado}`
         : "Horarios del doctor seleccionado";
+
+      advertirCitaMismoDia();
     } catch (error) {
       alertError("Error", error);
     }
@@ -351,6 +422,7 @@ addEventListener("DOMContentLoaded", function () {
     if (input.value !== ultimaFechaProcesada) {
       ultimaFechaProcesada = input.value;
       validarHorarioDisponible(fechaGlobal, id_doctor, listHoraRegistrada);
+      advertirCitaMismoDia();
     }
   };
 
@@ -570,6 +642,10 @@ addEventListener("DOMContentLoaded", function () {
     // Reiniciar el estado de la validación de fecha/horarios
     fechaValidaParaDoctor = false;
     ultimaFechaProcesada = "";
+
+    // Reiniciar la advertencia de cita duplicada para la siguiente cita
+    ultimaAdvertenciaDuplicada = "";
+    mostrarAvisoCitaDuplicada("");
 
     divDataPaciente.classList.add("d-none");
     inputPaciente.value = "";
@@ -975,6 +1051,8 @@ addEventListener("DOMContentLoaded", function () {
     // Reiniciar el estado de la validación de fecha/horarios
     fechaValidaParaDoctor = false;
     ultimaFechaProcesada = "";
+    ultimaAdvertenciaDuplicada = "";
+    mostrarAvisoCitaDuplicada("");
 
     inputFechaCita.parentElement.classList.remove("valido");
     cedulaCita.parentElement.classList.remove("valido");

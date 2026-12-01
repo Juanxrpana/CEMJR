@@ -21,6 +21,15 @@ const readVencidos = async () => {
       { data: "fechaDeVencimiento" },
       { data: "cantidad_entrada" },
       { data: "precio_entrada" },
+      {
+        data: "precio_entrada_bs",
+        render: (data) => {
+          const valor = Number(data);
+          return Number.isFinite(valor) && valor > 0
+            ? `${valor.toFixed(2)} Bs`
+            : "—";
+        },
+      },
       { data: "numero_de_lote" }
     ];
 

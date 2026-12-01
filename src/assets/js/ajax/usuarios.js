@@ -154,7 +154,10 @@ const returnFragmentHtml = (element) => {
 
                                     <button href="#" class=" caja-btn-margin btn btn-modals botones-mostrar" data-index="${
                                       element.id_usuario
-                                    }"                                     data-img="${encodeURIComponent(element.imagen)}"
+                                    }" data-rol="${
+                                      element.id_rol
+                                    }" data-rol-nombre="${String(element.rol || "").replace(/"/g, "&quot;")}"
+                                        data-img="${encodeURIComponent(element.imagen)}"
                                         data-bs-toggle="modal" data-bs-target="#modal-exampleMostrar">Mostrar</button>
         </div>
     </div>`;
@@ -197,6 +200,25 @@ const mostrarInfo = (id) => {
   usuarioRegistrado.value = nameUser.slice(9);
   id_usuario.value = btn.getAttribute("data-index");
   usurioHiddenPass.value = nameUser.slice(9);
+
+  const selectRol = document.getElementById("rolEditarUsuario");
+  if (selectRol) {
+    const rolId = btn.getAttribute("data-rol") || "";
+    if (rolId) selectRol.value = rolId;
+    const rolNombre = (btn.getAttribute("data-rol-nombre") || "")
+      .trim()
+      .toLowerCase();
+    const esPropio =
+      String(btn.getAttribute("data-index")) ===
+      String(document.getElementById("id_usuario_session_hash")?.value ?? "");
+    const esSuperadmin = rolNombre === "superadmin";
+    selectRol.disabled = esPropio || esSuperadmin;
+    selectRol.title = esSuperadmin
+      ? "El rol Superadmin no se puede modificar."
+      : esPropio
+        ? "No puede modificar su propio rol."
+        : "";
+  }
 
   btnEliminar.setAttribute("data-index", btn.getAttribute("data-index"));
 

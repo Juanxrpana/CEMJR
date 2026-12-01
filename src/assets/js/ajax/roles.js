@@ -28,6 +28,8 @@ const id_rol = document.getElementById("id_rol");
 // Input para buscar roles
 const buscarRol = document.getElementById("buscarRol");
 const nombreRegiistrado = document.getElementById("nombreRegiistrado");
+const idRolSesion = document.getElementById("id_rol_sesion")?.value ?? "";
+const avisoRolProtegido = document.getElementById("avisoRolProtegido");
 
 const botonModal = document.getElementById("botonModal");
 const titleModal = document.getElementById("title-modal");
@@ -38,6 +40,34 @@ const formModulo = document.getElementById("formModulo");
 const modalGestionarModulo = new bootstrap.Modal(
   document.getElementById("gestionarModulo"),
 );
+
+/**
+ * Bloquea el formulario cuando el rol seleccionado no se puede modificar:
+ * el rol propio del usuario o el rol Superadmin.
+ */
+const aplicarBloqueoRol = (bloqueado, motivo = "") => {
+  inputs.forEach((input) => {
+    input.disabled = bloqueado;
+  });
+
+  if (permisosAbsolutos) {
+    permisosAbsolutos.disabled = bloqueado;
+  }
+
+  formAgregarRol
+    .querySelectorAll("#accordion-div input")
+    .forEach((input) => {
+      input.disabled = bloqueado;
+    });
+
+  if (botonModal) botonModal.disabled = bloqueado;
+  if (btnEliminar) btnEliminar.disabled = bloqueado;
+
+  if (avisoRolProtegido) {
+    avisoRolProtegido.textContent = bloqueado ? motivo : "";
+    avisoRolProtegido.classList.toggle("d-none", !bloqueado);
+  }
+};
 
 let listModule = [];
 
@@ -148,7 +178,20 @@ const readRol = async () => {
         rolSeleccionado.id_rol,
       );
       console.log(rolSeleccionado.id_rol, permisosGuardados);
-      readPermisos(permisosGuardados);
+      await readPermisos(permisosGuardados);
+
+      const esRolPropio =
+        String(rolSeleccionado.id_rol) === String(idRolSesion);
+      const esSuperadmin =
+        String(rolSeleccionado.nombre || "").trim().toLowerCase() ===
+        "superadmin";
+      const protegido = esRolPropio || esSuperadmin;
+      aplicarBloqueoRol(
+        protegido,
+        esSuperadmin
+          ? "El rol Superadmin es protegido y no puede modificarse."
+          : "No puede modificar el rol que tiene asignado su propio usuario.",
+      );
     };
 
     const paginator = new Paginator(
@@ -227,7 +270,11 @@ const updateRol = async (form) => {
 const deleteUser = async (data) => {
   try {
     const payload = { id: data[0] };
-    const result = await executePetition(url + `/eliminarRol`, "POST");
+    const result = await executePetition(
+      url + `/eliminarRol`,
+      "POST",
+      payload,
+    );
     if (result.ok) {
       alertSuccess(result.message);
       modalRegistrarRol.hide();
@@ -527,7 +574,9 @@ btnRegistrarRol.addEventListener("click", function () {
   botonModal.innerHTML = "Registrar";
   titleModal.innerText = "Registrar Rol";
   btnEliminar.classList.add("d-none");
+  btnEliminar.disabled = false;
   formAgregarRol.classList.remove("editar");
+  aplicarBloqueoRol(false);
   if (permisosAbsolutos) {
     permisosAbsolutos.checked = false;
     permisosAbsolutos.indeterminate = false;

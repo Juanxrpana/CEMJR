@@ -196,31 +196,43 @@ class ModeloEntrada extends ModelBase
 				throw new \Exception("Fallo");
 			}
 
-			// Valor actual del lote DENTRO de la transacción: hace falta para
-			// mover cantidad_disponible junto con cantidad_entrante y que el
-			// inventario no quede inflado (o incompleto) tras una edición.
-			$this->setSQL("SELECT cantidad_entrante, cantidad_disponible FROM entrada_insumo WHERE id_entrada = :id_entrada");
+			// La cantidad_entrante y cantidad_disponible NO se tocan al editar:
+			// son parte del histórico del lote y de los movimientos de stock.
+			$this->setSQL("SELECT cantidad_entrante, cantidad_disponible, precio FROM entrada_insumo WHERE id_entrada = :id_entrada");
 			$loteActual = $this->search(["id_entrada" => $this->getIdEntrada()], false);
 			if (!$loteActual) {
 				throw new \Exception("Fallo: la entrada no tiene lotes asociados.");
 			}
 
-			$delta = (int)$this->getCantidadEntrante() - (int)$loteActual['cantidad_entrante'];
-			$nuevaDisponible = max(0, (int)$loteActual['cantidad_disponible'] + $delta);
+			// Si el lote ya tuvo consumo, cambiar el precio alteraría el
+			// histórico/estadísticas. Se exige un ajuste explícito.
+			$conMovimientos = (int)$loteActual['cantidad_disponible'] < (int)$loteActual['cantidad_entrante'];
+			$precioNuevo = (float)$this->getPrecio();
+			$precioActual = (float)$loteActual['precio'];
+			if ($conMovimientos && abs($precioNuevo - $precioActual) > 0.0001) {
+				throw new \DomainException("No se puede cambiar el precio de un lote con movimientos. Use un ajuste explícito.");
+			}
 
-			$sql = "UPDATE entrada_insumo SET fechaDeVencimiento=:fechaDeVencimiento,  precio=:precio,cantidad_entrante=:cantidad_entrante, cantidad_disponible=:cantidad_disponible WHERE id_entrada=:id";
+			$sql = "UPDATE entrada_insumo SET fechaDeVencimiento=:fechaDeVencimiento, precio=:precio WHERE id_entrada=:id";
 			$this->setSQL($sql);
 			$data = [
 				'fechaDeVencimiento' => $this->getFechaDeVencimiento(),
-				'cantidad_entrante' => $this->getCantidadEntrante(),
-				'cantidad_disponible' => $nuevaDisponible,
 				'precio' => $this->getPrecio(),
 			];
 			$this->update($data, $this->getIdEntrada());
 
-			$sql = "UPDATE entrada SET numero_de_lote=:lote WHERE id_entrada=:id";
-			$this->setSQL($sql);
+			$sql = "UPDATE entrada SET numero_de_lote=:lote";
 			$data = ['lote' => $this->getLote()];
+
+			// El proveedor se actualiza solo si el formulario lo envía. Así
+			// las llamadas antiguas que no lo establecen conservan el actual.
+			if ($this->getIdProveedor() !== null) {
+				$sql .= ", id_proveedor=:id_proveedor";
+				$data['id_proveedor'] = $this->getIdProveedor();
+			}
+
+			$sql .= " WHERE id_entrada=:id";
+			$this->setSQL($sql);
 			$this->update($data, $this->getIdEntrada());
 
 			$this->commit();
@@ -306,7 +318,6 @@ class ModeloEntrada extends ModelBase
 			$this->idEntrada,
 			$this->fechaDeVencimiento,
 			$this->precio,
-			$this->cantidadEntrante,
 			$this->lote
 		], ' al editar una entrada');
 		return $this->actualizarEntrada();
@@ -357,10 +368,12 @@ class ModeloEntrada extends ModelBase
 
 	public function setPrecio($precio)
 	{
-		if (!preg_match('/^\d+([.,]\d+)?$/', $precio)) {
-			throw new \InvalidArgumentException('no es válido.');
+		$texto = trim((string)$precio);
+		// Misma regla que el frontend: número > 0 con hasta 2 decimales.
+		if (!preg_match('/^\d+(?:[.,]\d{1,2})?$/', $texto)) {
+			throw new \InvalidArgumentException('El precio debe ser un número mayor que cero con hasta 2 decimales.');
 		}
-		if ((float)$precio <= 0) {
+		if ((float)str_replace(',', '.', $texto) <= 0) {
 			throw new \InvalidArgumentException('El precio debe ser mayor que cero.');
 		}
 		$this->precio = $precio;

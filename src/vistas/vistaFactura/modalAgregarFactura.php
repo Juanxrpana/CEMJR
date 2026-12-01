@@ -21,14 +21,7 @@
           </svg>
           <h5>SELECCIONAR SERVICIOS </h5>
         </div>
-        <a type="button" data-bs-dismiss="modal" aria-label="Close">
-          <svg xmlns="http://www.w3.org/2000/svg" width="80" height="40" fill="currentColor"
-            class="bi bi-x-circle uk-modal-close-default azul " viewBox="0 0 16 16">
-            <path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14m0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16" />
-            <path
-              d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708" />
-          </svg>
-        </a>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
       </div>
 
       <div class=" d-flex justify-content-end mt-3 caja-insumos">
@@ -103,14 +96,7 @@
           </svg>
           <h5>SELECCIONAR INSUMOS </h5>
         </div>
-        <a type="button" data-bs-dismiss="modal" aria-label="Close">
-          <svg xmlns="http://www.w3.org/2000/svg" width="80" height="40" fill="currentColor"
-            class="bi bi-x-circle uk-modal-close-default azul " viewBox="0 0 16 16">
-            <path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14m0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16" />
-            <path
-              d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708" />
-          </svg>
-        </a>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
       </div>
 
       <div class="form-modal  m-2 " style="width: 97%; overflow-y: auto;">
@@ -169,7 +155,7 @@
 
 <div class="modal fade" id="modal-cliente" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1"
   aria-labelledby="staticBackdropLabel" aria-hidden="true">
-  <div class="modal-dialog tamaño-modal">
+  <div class="modal-dialog tamaño-modal modal-dialog-scrollable">
     <div class="modal-content agregar">
       <div class="modal-header">
         <div class="fw-bolder d-flex" id="staticBackdropLabel">
@@ -180,14 +166,7 @@
           </svg>
           <div class="mt-1">VERIFICAR</div>
         </div>
-        <a type="button" data-bs-dismiss="modal" aria-label="Close">
-          <svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" fill="currentColor"
-            class="bi bi-x-circle uk-modal-close-default azul " viewBox="0 0 16 16">
-            <path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14m0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16" />
-            <path
-              d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708" />
-          </svg>
-        </a>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
       </div>
 
       <div class="mt-4">
@@ -221,7 +200,7 @@
               value="">
           </div>
           <div><label class="form-check-label mt-2" for="flexSwitchCheckDefault">
-              Desea que la factura sea a nombre de otra persona, que no sea el paciente?
+              Facturar a nombre de otra persona (el cliente seleccionado será el pagador).
             </label></div>
 
         </div>
@@ -291,7 +270,7 @@
 
 <div class="modal fade" id="modal-pago" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1"
   aria-labelledby="staticBackdropLabel" aria-hidden="true">
-  <div class="modal-dialog ">
+  <div class="modal-dialog modal-dialog-scrollable">
     <div class="modal-content agregar">
       <div class="modal-header">
         <div class="fw-bolder d-flex" id="staticBackdropLabel">
@@ -306,14 +285,7 @@
           </svg>
           <div>TIPOS DE PAGO</div>
         </div>
-        <a type="button" data-bs-dismiss="modal" aria-label="Close">
-          <svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" fill="currentColor"
-            class="bi bi-x-circle uk-modal-close-default azul " viewBox="0 0 16 16">
-            <path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14m0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16" />
-            <path
-              d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708" />
-          </svg>
-        </a>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
       </div>
 
 
@@ -351,8 +323,8 @@
       <div class="modal-footer">
         <button type="button" class="btn btn-modals-cancelar me-2"
           data-bs-dismiss="modal">Cancelar</button>
-        <button type="button" class=" btn btn-modals d-none"
-          id="btnTipoDePago">Siguiente</button>
+        <button type="button" class=" btn btn-modals"
+          id="btnTipoDePago" disabled>Siguiente</button>
       </div>
 
     </div>
@@ -368,7 +340,7 @@
 
 <div class="modal fade" id="modal-validacion" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1"
   aria-labelledby="staticBackdropLabel" aria-hidden="true">
-  <div class="modal-dialog ">
+  <div class="modal-dialog modal-dialog-scrollable">
     <div class="modal-content agregar">
       <div class="modal-header">
         <div class="fw-bolder d-flex" id="staticBackdropLabel">
@@ -379,14 +351,7 @@
           </svg>
           <div class="mt-1"> VERIFICAR</div>
         </div>
-        <a type="button" data-bs-dismiss="modal" aria-label="Close">
-          <svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" fill="currentColor"
-            class="bi bi-x-circle uk-modal-close-default azul " viewBox="0 0 16 16">
-            <path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14m0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16" />
-            <path
-              d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708" />
-          </svg>
-        </a>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
       </div>
 
       <div class="alert alert-primary p-1 text-center m-auto alerta-varios-metodos d-none" id="alertaValidacion" style="width: 96%;"></div>
@@ -402,21 +367,21 @@
         </div>
 
         <div class="row g-2 mb-3" id="metricasValidacion">
-          <div class="col-4">
+          <div class="col-12 col-sm-4">
             <div class="border rounded p-2 h-100">
               <p class=" small mb-1">Pagado</p>
               <p class="fw-bolder mb-0" id="validacionPagadoUSD"></p>
               <p class=" small mb-0" id="validacionPagado"></p>
             </div>
           </div>
-          <div class="col-4">
+          <div class="col-12 col-sm-4">
             <div class="border rounded p-2 h-100">
               <p class=" small mb-1">Falta por pagar</p>
               <p class="fw-bolder mb-0" id="validacionPendienteUSD"></p>
               <p class=" small mb-0" id="validacionPendiente"></p>
             </div>
           </div>
-          <div class="col-4">
+          <div class="col-12 col-sm-4">
             <div class="border rounded p-2 h-100">
               <p class=" small mb-1">Vuelto</p>
               <p class="fw-bolder mb-0" id="validacionVueltoUSD"></p>
@@ -424,6 +389,8 @@
             </div>
           </div>
         </div>
+
+        <div id="avisoVueltoValidacion" class="alert alert-info p-2 d-none" role="status"></div>
 
         <p class="fw-bolder mb-1">Monto por método</p>
         <div id="divInputValidation" class="modal-fields-grid">
@@ -464,7 +431,7 @@
 
       <div class="modal-footer ">
         <button type="button" class="btn btn-modals-cancelar me-2" id="btnAtrasValidacion">Atrás</button>
-        <button type="button" class="btn btn-modals suguiente" id="btnValidacion" disabled>Siguiente</button>
+        <button type="button" class="btn btn-modals siguiente" id="btnValidacion" disabled>Siguiente</button>
       </div>
 
     </div>
@@ -479,7 +446,7 @@
 
 <div class="modal fade" id="modal-confirmacion" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1"
   aria-labelledby="staticBackdropLabel" aria-hidden="true">
-  <div class="modal-dialog modal-xl">
+  <div class="modal-dialog modal-xl modal-dialog-scrollable">
     <div class="modal-content agregar table-responsive">
       <div class="modal-header">
         <div class="fw-bolder d-flex" id="staticBackdropLabel">
@@ -489,14 +456,7 @@
               d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0zm-3.97-3.03a.75.75 0 0 0-1.08.022L7.477 9.417 5.384 7.323a.75.75 0 0 0-1.06 1.06L6.97 11.03a.75.75 0 0 0 1.079-.02l3.992-4.99a.75.75 0 0 0-.01-1.05z" />
           </svg>CONFIRMAR OPERACIÓN
         </div>
-        <a type="button" data-bs-dismiss="modal" aria-label="Close">
-          <svg xmlns="http://www.w3.org/2000/svg" width="80" height="40" fill="currentColor"
-            class="bi bi-x-circle uk-modal-close-default azul " viewBox="0 0 16 16">
-            <path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14m0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16" />
-            <path
-              d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708" />
-          </svg>
-        </a>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
       </div>
 
       <?php
@@ -511,34 +471,39 @@
         <div class="modal-body px-3 px-md-4 py-3">
 
           <div id="datosPagoConfirmacion" class="alert alert-secondary p-2 mb-2 d-none" role="status"></div>
+          <div id="avisoVueltoConfirmacion" class="alert alert-info p-2 mb-2 d-none" role="status"></div>
 
           <p class="fw-bolder mb-0 mt-2 border-bottom">SERVICIOS</p>
-          <table class="table table-striped" id="tablaConfirmaroperacion">
-            <thead>
-              <tr>
-                <th>Concepto</th>
-                <th>Doctor</th>
-                <th class="text-end">Importe</th>
-              </tr>
-            </thead>
-            <tbody style="font-size: 14px;" id="tbodyDelModal">
+          <div class="table-responsive">
+            <table class="table table-striped" id="tablaConfirmaroperacion">
+              <thead>
+                <tr>
+                  <th>Concepto</th>
+                  <th>Doctor</th>
+                  <th class="text-end">Importe</th>
+                </tr>
+              </thead>
+              <tbody style="font-size: 14px;" id="tbodyDelModal">
   
-            </tbody>
-          </table>
+              </tbody>
+            </table>
+          </div>
   
           <p class="fw-bolder mb-0 mt-3 border-bottom">INSUMOS</p>
-          <table class="table table-striped">
-            <thead>
-              <tr>
-                <th>Concepto</th>
-                <th>IVA</th>
-                <th class="text-end">Importe</th>
-              </tr>
-            </thead>
-            <tbody style="font-size: 14px;" id="tbodyInsumos">
+          <div class="table-responsive">
+            <table class="table table-striped">
+              <thead>
+                <tr>
+                  <th>Concepto</th>
+                  <th>IVA</th>
+                  <th class="text-end">Importe</th>
+                </tr>
+              </thead>
+              <tbody style="font-size: 14px;" id="tbodyInsumos">
   
-            </tbody>
-          </table>
+              </tbody>
+            </table>
+          </div>
   
           <input type="hidden" name="id_cita" id="inputIdCita">
           <!-- El JS leía #inputCliente / #inputHospitalizacion pero estos inputs no
@@ -559,21 +524,21 @@
           <!-- Desglose del pago: lo cobrado, el vuelto y lo que falta,
                siempre en las dos monedas. -->
           <div class="row g-2" id="resumenConfirmacionPago">
-            <div class="col-4">
+            <div class="col-12 col-sm-4">
               <div class="border rounded p-2 h-100">
                 <p class=" small mb-1">Pagado</p>
                 <p class="fw-bolder mb-0" id="confirmacionPagadoUSD"></p>
                 <p class=" small mb-0" id="confirmacionPagado"></p>
               </div>
             </div>
-            <div class="col-4">
+            <div class="col-12 col-sm-4">
               <div class="border rounded p-2 h-100">
                 <p class=" small mb-1">Vuelto</p>
                 <p class="fw-bolder mb-0" id="confirmacionVueltoUSD"></p>
                 <p class=" small mb-0" id="confirmacionVuelto"></p>
               </div>
             </div>
-            <div class="col-4">
+            <div class="col-12 col-sm-4">
               <div class="border rounded p-2 h-100">
                 <p class=" small mb-1">Falta por pagar</p>
                 <p class="fw-bolder mb-0" id="confirmacionPendienteUSD"></p>

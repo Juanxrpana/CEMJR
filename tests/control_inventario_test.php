@@ -391,52 +391,47 @@ check($e !== null, 'fecha con formato inválido se rechaza', $e?->getMessage() ?
 [$r, $e] = intenta(fn() => $mt->setFechaDeVencimiento('2020-01-01', true));
 check($e === null, 'al editar se permite una fecha pasada (corregir histórico)');
 
-echo "\n=== I5 · Inventario: editar entrada desincroniza cantidad_disponible (BUG) ===\n";
+echo "\n=== I5 · Inventario: la cantidad del lote NO se edita (histórico) ===\n";
 $lote = $pdo->query(
-    "SELECT ei.id_entradaDeInsumo, ei.cantidad_entrante, ei.cantidad_disponible
+    "SELECT ei.id_entradaDeInsumo, ei.cantidad_entrante, ei.cantidad_disponible, ei.precio, ei.fechaDeVencimiento
      FROM entrada_insumo ei INNER JOIN entrada e ON e.id_entrada = ei.id_entrada
      WHERE e.estado = 'ACT' AND ei.cantidad_disponible > 0
-       AND ei.cantidad_disponible < ei.cantidad_entrante AND ei.cantidad_entrante > 1 LIMIT 1"
+       AND ei.cantidad_disponible < ei.cantidad_entrante AND ei.cantidad_entrante > 1
+       AND ei.precio > 0 LIMIT 1"
 )->fetch(PDO::FETCH_ASSOC);
 if ($lote) {
     $idEI = (int)$lote['id_entradaDeInsumo'];
     $oldEnt = (int)$lote['cantidad_entrante'];
     $oldDisp = (int)$lote['cantidad_disponible'];
-    $entrada = $pdo->query("SELECT e.id_entrada, e.numero_de_lote FROM entrada_insumo ei INNER JOIN entrada e ON e.id_entrada = ei.id_entrada
+    $oldPrecio = (float)$lote['precio'];
+    $oldVencimiento = $lote['fechaDeVencimiento'];
+    $entrada = $pdo->query("SELECT e.id_entrada, e.numero_de_lote, e.id_proveedor FROM entrada_insumo ei INNER JOIN entrada e ON e.id_entrada = ei.id_entrada
                             WHERE ei.id_entradaDeInsumo = $idEI")->fetch(PDO::FETCH_ASSOC);
     $oldLote = $entrada['numero_de_lote'];
-    $editar = function (int $nuevaCant) use ($pdo, $entrada, $proveedor) {
-        $me2 = new ModeloEntrada();
-        $me2->setIdEntrada($entrada['id_entrada']);
-        $me2->setLote(999998);
-        $me2->setIdProveedor($proveedor['id_proveedor']);
-        $me2->setFechaDeVencimiento(date('Y-m-d', strtotime('+1 year')));
-        $me2->setCantidadEntrante($nuevaCant);
-        $me2->setPrecio(10);
-        return $me2->updateEntrda(1);
-    };
+    $oldProveedor = (int)$entrada['id_proveedor'];
 
-    // (a) AUMENTAR la cantidad entrante en 5 → disponible debe subir 5
-    $res = $editar($oldEnt + 5);
+    // Se intenta cambiar la cantidad (debe ignorarse) y se mantiene el mismo
+    // precio para no disparar el bloqueo de precios con movimientos.
+    $me2 = new ModeloEntrada();
+    $me2->setIdEntrada($entrada['id_entrada']);
+    $me2->setLote(999998);
+    $me2->setIdProveedor($proveedor['id_proveedor']);
+    $me2->setFechaDeVencimiento(date('Y-m-d', strtotime('+1 year')));
+    $me2->setCantidadEntrante($oldEnt + 5);
+    $me2->setPrecio($oldPrecio);
+    $res = $me2->updateEntrda(1);
+
     $nuevo = $pdo->query("SELECT cantidad_entrante, cantidad_disponible FROM entrada_insumo WHERE id_entradaDeInsumo = $idEI")->fetch(PDO::FETCH_ASSOC);
     check(is_array($res) && $res[0] === 'exito', 'editar entrada funciona', is_string($res) ? $res : print_r($res, true));
-    check((int)$nuevo['cantidad_disponible'] === $oldDisp + 5,
-        'al aumentar cantidad_entrante el disponible sube igual',
-        "disponible quedó {$nuevo['cantidad_disponible']}, debía quedar " . ($oldDisp + 5));
+    check((int)$nuevo['cantidad_entrante'] === $oldEnt && (int)$nuevo['cantidad_disponible'] === $oldDisp,
+        'la cantidad del lote no cambia al editar',
+        "quedó entrante={$nuevo['cantidad_entrante']}, disponible={$nuevo['cantidad_disponible']}; esperado entrante=$oldEnt, disponible=$oldDisp");
 
-    // (b) REDUCIR la cantidad entrante → disponible debe bajar igual (sin pasar de 0)
-    $res = $editar($oldEnt + 2);
-    $nuevo = $pdo->query("SELECT cantidad_entrante, cantidad_disponible FROM entrada_insumo WHERE id_entradaDeInsumo = $idEI")->fetch(PDO::FETCH_ASSOC);
-    $esperado = max(0, $oldDisp + 2);   // entrante quedó oldEnt+2
-    check((int)$nuevo['cantidad_disponible'] === $esperado,
-        'al reducir cantidad_entrante el disponible baja igual',
-        "disponible quedó {$nuevo['cantidad_disponible']}, debía quedar $esperado");
-
-    // restaurar
-    $pdo->prepare("UPDATE entrada_insumo SET cantidad_entrante = :e, cantidad_disponible = :d WHERE id_entradaDeInsumo = :id")
-        ->execute([':e' => $oldEnt, ':d' => $oldDisp, ':id' => $idEI]);
-    $pdo->prepare("UPDATE entrada SET numero_de_lote = :l WHERE id_entrada = :id")
-        ->execute([':l' => $oldLote, ':id' => $entrada['id_entrada']]);
+    // Restaurar lote/proveedor/vencimiento/precio usados por la prueba.
+    $pdo->prepare("UPDATE entrada_insumo SET fechaDeVencimiento = :v, precio = :p WHERE id_entradaDeInsumo = :id")
+        ->execute([':v' => $oldVencimiento, ':p' => $oldPrecio, ':id' => $idEI]);
+    $pdo->prepare("UPDATE entrada SET numero_de_lote = :l, id_proveedor = :prov WHERE id_entrada = :id")
+        ->execute([':l' => $oldLote, ':prov' => $oldProveedor, ':id' => $entrada['id_entrada']]);
 } else {
     check(true, 'sin lotes con consumo parcial: se omite I5');
 }

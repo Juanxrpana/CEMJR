@@ -98,6 +98,7 @@ return [
     "editarCita" => "editar",
     "insertaPaciente" => "guardar",
     "validarHorariosDisponlibles" => "consultar",
+    "advertenciaCitaMismoDia" => "consultar",
     "mostrarServiciosMedicosAjax" => "consultar",
     'mostrarDataPaciente' => 'consultar',
     'retornarTodasLasCitas' => 'consultar',

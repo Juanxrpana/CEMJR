@@ -10,13 +10,11 @@ import {
   initLoaderButton,
   finallyLoaderButton,
 } from "../generic/funtionGeneric.js";
-import { inicializarValidacionFormulario } from "../generic/expresionesModulares.js";
-import { initConversion } from "../generic/coversion.js";
+import { inicializarValidacionFormulario, obtenerCamposInvalidos } from "../generic/expresionesModulares.js";
+import { initConversion, tasaGuardada } from "../generic/coversion.js";
 
 addEventListener("DOMContentLoaded", function () {
   console.log("entradas.js ...");
-
-  const valorDolar = localStorage.getItem("valorDelDolar");
 
   const url = "/Entrada";
 
@@ -32,6 +30,38 @@ addEventListener("DOMContentLoaded", function () {
   const btnOpenModal = document.getElementById("btnOpenModal");
   const id_entrada = document.getElementById("id_entrada");
   const id_rol_global = document.getElementById("id_rol_global").value;
+
+  const cantidadInputEntrada = formAgregarEntrada.querySelector(
+    '[name="cantidad"]',
+  );
+  const notaCantidadEntrada = document.getElementById(
+    "cantidadOriginalEntrada",
+  );
+
+  // La cantidad de un lote es histórica: al editar solo se corrige
+  // vencimiento/lote/precio, nunca el stock ya registrado.
+  const bloquearCantidadEntrada = (cantidad) => {
+    if (cantidadInputEntrada) {
+      cantidadInputEntrada.disabled = true;
+      cantidadInputEntrada.title =
+        "La cantidad original del lote no se puede modificar.";
+    }
+    if (notaCantidadEntrada) {
+      notaCantidadEntrada.textContent = `Cantidad original: ${cantidad} (no editable)`;
+      notaCantidadEntrada.classList.remove("d-none");
+    }
+  };
+
+  const desbloquearCantidadEntrada = () => {
+    if (cantidadInputEntrada) {
+      cantidadInputEntrada.disabled = false;
+      cantidadInputEntrada.title = "";
+    }
+    if (notaCantidadEntrada) {
+      notaCantidadEntrada.textContent = "";
+      notaCantidadEntrada.classList.add("d-none");
+    }
+  };
 
   const readEntrada = async () => {
     try {
@@ -55,6 +85,15 @@ addEventListener("DOMContentLoaded", function () {
         { data: "fechaDeVencimiento" },
         { data: "cantidad_entrada" },
         { data: "precio_entrada" },
+        {
+          data: "precio_entrada_bs",
+          render: (data) => {
+            const valor = Number(data);
+            return Number.isFinite(valor) && valor > 0
+              ? `${valor.toFixed(2)} Bs`
+              : "—";
+          },
+        },
         { data: "numero_de_lote" },
         {
           data: null,
@@ -143,6 +182,10 @@ addEventListener("DOMContentLoaded", function () {
        //llamar las funcion de eliminar
        document.querySelectorAll(".botonesEdi").forEach((btn) => {
          btn.addEventListener("click", function () {
+           const precioD = parseFloat(btn.getAttribute("data-precio")) || 0;
+           const tasa = tasaGuardada();
+           const cantidadOriginal = btn.closest("tr").children[4].innerText;
+
            //objetos con todos los parametros de la funcion
            const parametros = {
              labelModal: exampleModalLabel,
@@ -154,13 +197,14 @@ addEventListener("DOMContentLoaded", function () {
              btnTextModal: "Modificar",
              data: {
                fechaDeVencimiento: btn.closest("tr").children[3].innerText,
-               cantidad: btn.closest("tr").children[4].innerText,
-               lote: btn.closest("tr").children[6].innerText,
+               cantidad: cantidadOriginal,
+               lote: btn.closest("tr").children[7].innerText,
 
                id_insumo: btn.getAttribute("data-insumo"),
                proveedor: btn.getAttribute("data-proveedor"),
-               precioD: btn.getAttribute("data-precio"),
-               precio: parseFloat(btn.getAttribute("data-precio") * valorDolar),
+               precioD: precioD.toFixed(2),
+               // Bs es solo referencia: se calcula con la tasa guardada.
+               precio: tasa > 0 ? (precioD * tasa).toFixed(2) : "",
                id: btn.getAttribute("data-index"),
              },
              inputs: inputs,
@@ -168,6 +212,7 @@ addEventListener("DOMContentLoaded", function () {
              idOculto: id_entrada,
            };
            showDataModal(parametros);
+           bloquearCantidadEntrada(cantidadOriginal);
          });
        });
 
@@ -257,6 +302,7 @@ addEventListener("DOMContentLoaded", function () {
        inputs: inputs,
      };
      clearModalEnviar(parametros);
+     desbloquearCantidadEntrada();
    });
  }
 
@@ -279,9 +325,12 @@ addEventListener("DOMContentLoaded", function () {
         createEntrada(this);
       }
     } else {
+      const invalidos = obtenerCamposInvalidos(formAgregarEntrada);
       alertError(
         "Error",
-        "Por favor verifique que todos los datos estén correctos.",
+        invalidos.length
+          ? `Revise: ${invalidos.join(", ")}`
+          : "Por favor verifique que todos los datos estén correctos.",
       );
     }
   });

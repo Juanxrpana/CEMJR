@@ -1,4 +1,5 @@
 <?php require_once './src/vistas/head/head.php'; ?>
+<link rel="stylesheet" href="<?= $urlBase ?>../src/assets/cssVista/styleAdicional.css">
 
 <?php
 // Salida escapada: los nombres vienen de la base y un paciente con HTML en el
@@ -158,8 +159,8 @@ $e = static fn($v) => htmlspecialchars(htmlspecialchars_decode((string)$v, ENT_Q
                 <div class="d-flex justify-content-between align-items-center mt-5">
 
                     <div class="d-flex" id="cajaVaciarTotalSiguiente">
-                        <button class="btn btn-agregarConsulta ms-3 me-4 " id="vaciarTabla">VACIAR</button>
-                        <button id="siguienteFact" class="btn btn-agregarConsulta " data-bs-toggle="modal"
+                        <button class="btn btn-outline-secondary ms-3 me-4 " id="vaciarTabla">VACIAR</button>
+                        <button id="siguienteFact" class="btn btn-modals " data-bs-toggle="modal"
                             data-bs-target="#modal-cliente">SIGUIENTE</button>
                     </div>
 

@@ -987,7 +987,6 @@ class ModeloFactura extends ModelBase
 		$this->validarSesion($idUsuario);
 		$this->validarCamposObligatorios([
 			$this->fecha,
-			$this->total,
 			$this->formasDePago,
 			$this->montosDePago
 		], ' al registrar una factura');
@@ -1108,10 +1107,35 @@ class ModeloFactura extends ModelBase
 
 	public function setTotal($total)
 	{
-		if (!is_scalar($total) || strlen((string)$total) > 20 || !preg_match("/^(?!0$)(?!1$)\d+([.,]\d{1,2})?$/", (string)$total)) {
+		// El total del navegador NO es la fuente de verdad: el servidor lo
+		// recalcula desde detalle_factura. Aquí solo se normaliza y se aceptan
+		// valores como 0 o 1 (antes se rechazaban y rompían la factura por un
+		// redondeo del navegador).
+		if (!is_scalar($total)) {
 			throw new \InvalidArgumentException("El total es inválido.");
 		}
-		$this->total = $total;
+
+		$texto = trim((string)$total);
+		if ($texto === '') {
+			$this->total = 0.0;
+			return;
+		}
+
+		// Acepta coma decimal simple ("1,50").
+		if (strpos($texto, ',') !== false && strpos($texto, '.') === false) {
+			$texto = str_replace(',', '.', $texto);
+		}
+
+		if (!is_numeric($texto)) {
+			throw new \InvalidArgumentException("El total es inválido.");
+		}
+
+		$valor = round((float)$texto, 2);
+		if (!is_finite($valor) || $valor < 0) {
+			throw new \InvalidArgumentException("El total no puede ser negativo.");
+		}
+
+		$this->total = $valor;
 	}
 
 	public function setFormasDePago($formasDePago = [])

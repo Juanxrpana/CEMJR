@@ -26,7 +26,7 @@ class ModeloCategoria extends ModelBase
         }
     }
 
-    public function seleccionarTodasLasCategoria($inicio = 0, $limite = 10, $buscar = '', $ordenColumna = 'id_cita', $ordenDir = 'DESC')
+    public function seleccionarTodasLasCategoria($inicio = 0, $limite = 10, $buscar = '', $ordenColumna = 'id_categoria', $ordenDir = 'DESC')
     {
         $sql='';
         try {
@@ -36,6 +36,10 @@ class ModeloCategoria extends ModelBase
                 $sql .= " AND ( nombre LIKE :buscar)";
                 $data['buscar'] = "%$buscar%";
             }
+
+            $permitidas = ['id_categoria', 'nombre', 'estado'];
+            $ordenColumna = in_array($ordenColumna, $permitidas, true) ? $ordenColumna : 'id_categoria';
+            $ordenDir = in_array(strtoupper((string)$ordenDir), ['ASC', 'DESC'], true) ? strtoupper((string)$ordenDir) : 'DESC';
 
             $sql .= " ORDER BY {$ordenColumna} {$ordenDir} LIMIT :inicio, :limite";
             $this->setSQL($sql);
@@ -56,7 +60,7 @@ class ModeloCategoria extends ModelBase
             $sql = "SELECT COUNT(*) as total  FROM categoria_servicio WHERE estado = 'ACT' ";
 
             if (!empty($buscar)) {
-                $sql .= " AND (p.cedula LIKE :buscar OR nombre LIKE :buscar OR sm.precio LIKE :buscar OR sm.estado LIKE :buscar)";
+                $sql .= " AND (nombre LIKE :buscar)";
                 $data['buscar'] = "%$buscar%";
             }
 
@@ -74,7 +78,9 @@ class ModeloCategoria extends ModelBase
     public function BCategoria($data)
     {
         try {
-            $sql = "SELECT * FROM categoria_servicio WHERE nombre = :nombre AND estado = 'ACT'";
+            // Se comprueba cualquier estado: una categoría en papelera sigue
+            // ocupando el nombre y no debe duplicarse.
+            $sql = "SELECT * FROM categoria_servicio WHERE nombre = :nombre";
             $this->setSQL($sql);
             return $this->search($data);
         } catch (\Exception $e) {
@@ -139,6 +145,14 @@ class ModeloCategoria extends ModelBase
 
             if ($listData != []) {
                 throw new \Exception("El id de la categoria no existe o ya se encuentra eliminado.");
+            }
+
+            // No dejar servicios activos apuntando a una categoría eliminada.
+            $sql = "SELECT COUNT(*) AS total FROM serviciomedico WHERE id_categoria = :id_categoria AND estado = 'ACT'";
+            $this->setSQL($sql);
+            $serviciosActivos = $this->search($data, false);
+            if ((int)($serviciosActivos['total'] ?? 0) > 0) {
+                throw new \DomainException("No se puede eliminar la categoría porque tiene servicios activos. Reasigne o elimine los servicios primero.");
             }
 
             $sql = "UPDATE categoria_servicio SET estado = 'DES' WHERE id_categoria =:id";

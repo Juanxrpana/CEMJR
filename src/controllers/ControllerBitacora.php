@@ -6,27 +6,67 @@ use App\modelos\ModeloInicio;
 use App\modelos\ModeloSanetizarJSON;
 
 
+/**
+ * Comprueba desde el servidor si el rol de la sesión puede consultar la
+ * bitácora general. ControllerBitacora está exceptuado del router, por lo que
+ * esta validación no puede delegarse solo a la vista.
+ */
+function bitacoraPuedeVerGeneral(): bool
+{
+    if (empty($_SESSION['id_rol'])) {
+        return false;
+    }
+
+    // Los roles administrativos conservan acceso aunque el módulo no esté
+    // sembrado en una instalación concreta (el esquema base no siempre trae
+    // "Bitacora"). El resto se valida contra permisos_de_rol.
+    if (in_array((string)$_SESSION['id_rol'], ['1', '10'], true)) {
+        return true;
+    }
+
+    $modelo = new ModeloPermisos();
+    $modelo->setIdRol((string)$_SESSION['id_rol']);
+    $modelo->setPermiso('consultar');
+    $modelo->setModulo('Bitacora');
+
+    $idModulo = $modelo->returnIdModule();
+    if (!$idModulo) {
+        return false;
+    }
+
+    $modelo->setIdModulo($idModulo);
+    return (bool)$modelo->gestionarPermisos();
+}
+
+
 function bitacoraUsuario($parametro)
 {
 	$ayuda = "btnayudaBitacora";
-	$vistaActiva = 'Usuario';
+	$vistaActiva = 'bitacoraUsuario';
 	$modeloInicio = new ModeloInicio(true);
 	$modeloBitacora = new ModeloBitacora(false);
 
 	$modeloInicio->setIdPersonal($_SESSION['id_personal']);
 	$cargo = $modeloInicio->comprobarCargo();
+	$puedeVerBitacoraGeneral = bitacoraPuedeVerGeneral();
 	require_once __DIR__ . "/../../src/vistas/vistaBitacora/bitacora.php";
 }
 
 function bitacora($parametro)
 {
+	if (!bitacoraPuedeVerGeneral()) {
+		header('location: /Bitacora/bitacoraUsuario');
+		exit;
+	}
+
 	$ayuda = "btnayudaBitacora";
-	$vistaActiva = 'Admin';
+	$vistaActiva = 'bitacoraAdmin';
 	$modeloInicio = new ModeloInicio(true);
 	$modeloBitacora = new ModeloBitacora(false);
 
 	$modeloInicio->setIdPersonal($_SESSION['id_personal']);
 	$cargo = $modeloInicio->comprobarCargo();
+	$puedeVerBitacoraGeneral = true;
 	require_once __DIR__ . "/../../src/vistas/vistaBitacora/bitacora.php";
 }
 
@@ -39,6 +79,11 @@ function permisos($id_rol, $permiso, $modulo)
 
 function bitacoraAjaxUser()
 {
+	if (empty($_SESSION['id_usuario'])) {
+		http_response_code(401);
+		echo json_encode(['ok' => false, 'error' => 'Sesión no válida.']);
+		exit;
+	}
 	if (empty($_GET)) {
 		http_response_code(409);
 		echo json_encode(['ok' => false, 'error' => "Error al realizar la petición :("]);
@@ -89,6 +134,11 @@ function bitacoraAjaxUser()
 
 function bitacoraAjaxAdmin()
 {
+	if (!bitacoraPuedeVerGeneral()) {
+		http_response_code(403);
+		echo json_encode(['ok' => false, 'error' => 'No tiene permiso para consultar la bitácora general.']);
+		exit;
+	}
 	if (empty($_GET)) {
 		http_response_code(409);
 		echo json_encode(['ok' => false, 'error' => "Error al realizar la petición :("]);

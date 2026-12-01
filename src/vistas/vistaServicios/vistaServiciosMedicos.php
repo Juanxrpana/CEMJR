@@ -23,24 +23,24 @@
 
         <div class="me-2 ps-3 col-12 d-flex flex-column flex-md-row justify-content-between align-items-center align-items-md-start gap-2 mb-3">
             <div class="d-flex flex-column flex-sm-row gap-2 mb-2 mb-md-0 caja-btn-margin w-100 w-md-auto">
-                <button class="<?= ($vistaActiva == 'papelera') ? 'd-none':'' ?> btn-guardar-responsive btn btn-modals btnOpenModal"
+                <button class="<?= ($vistaActiva == 'serviciosPapelera') ? 'd-none':'' ?> btn-guardar-responsive btn btn-modals btnOpenModal"
                     data-bs-toggle="modal" data-bs-target="#modalAgregarServicios" id="btnAgregarServicioMedico">
                     <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="currentColor"
                         class="bi bi-plus-circle-fill me-1" viewBox="0 0 16 16">
                         <path d="M16 8A8 8 0 1 1 0 8a8 8 0 0 1 16 0M8.5 4.5a.5.5 0 0 0-1 0v3h-3a.5.5 0 0 0 0 1h3v3a.5.5 0 0 0 1 0v-3h3a.5.5 0 0 0 0-1h-3z"/>
                     </svg>Registrar Servicio
                 </button>
-                <button class="<?= ($vistaActiva == 'papelera') ? 'd-none':'' ?> btn-guardar-responsive btn btn-modals btnOpenModalCategoria"
+                <button class="<?= ($vistaActiva == 'serviciosPapelera') ? 'd-none':'' ?> btn-guardar-responsive btn btn-modals btnOpenModalCategoria"
                     data-bs-toggle="modal" data-bs-target="#modal-categoria" id="btnAgregarCategoria">
                     <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="currentColor"
                         class="bi bi-grid-1x2-fill me-1" viewBox="0 0 16 16">
                         <path d="M0 1a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H1a1 1 0 0 1-1-1V1zm9 0a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1V1zm0 9a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1v-5z"/>
-                    </svg>Gestionar Categoría
+                    </svg>Registrar Categoría
                 </button>
             </div>
 
             <div class="d-flex flex-column flex-md-row">
-                <a href="<?= $vistaActiva == 'papelera' ? '/Servicios/servicios' : '/Servicios/papeleraServicio' ?>" class="btn me-md-2 lista-menu-pacientes text-decoration-none"><?= $vistaActiva == 'papelera' ? 'Servicios' : 'Papelera' ?></a>
+                <a href="<?= $vistaActiva == 'serviciosPapelera' ? '/Servicios/servicios' : '/Servicios/papeleraServicio' ?>" class="btn me-md-2 lista-menu-pacientes text-decoration-none"><?= $vistaActiva == 'serviciosPapelera' ? 'Servicios' : 'Papelera' ?></a>
             </div>
         </div>
 
@@ -54,6 +54,7 @@
                         <th class="text-dark">Precio en BS</th>
                         <th class="text-dark">Precio en $</th>
                         <th class="text-dark">Tipo</th>
+                        <th class="text-dark">Doctores asignados</th>
                         <th class="text-dark">Acciones</th>
                     </tr>
                 </thead>

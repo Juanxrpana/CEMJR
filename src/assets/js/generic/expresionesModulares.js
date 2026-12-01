@@ -69,7 +69,7 @@ const expresiones = {
     },
     descripcion: {
         expresion: /^([A-ZÁÉÍÓÚÑ][a-záéíóúñ0-9\s\.,#-]{8,})$/,
-        mensajeError: "",
+        mensajeError: "La descripción debe iniciar con mayúscula y tener al menos 8 caracteres.",
     },
     fn: { expresion: /^\d{4}\-\d{2}\-\d{2}$/, mensajeError: "" },
     fechaDeCita: { expresion: /^\d{4}\-\d{2}\-\d{2}$/, mensajeError: "" },
@@ -78,9 +78,8 @@ const expresiones = {
         mensajeError: "La cantidad debe ser entre 1 y 9999",
     },
     precio: {
-        expresion: /^(?!(0|1)([.,]|$))\d+([.,]\d+)?$/,
-
-        mensajeError: "El precio debe tener formato válido (ej: 1.00, 10.00, 100.00)",
+        expresion: /^(?=.*[1-9])(?:\d+|\d{1,3}(?:[.,]\d{3})+)(?:[.,]\d{1,2})?$/,
+        mensajeError: "El precio debe ser un número mayor que cero, con hasta 2 decimales (ej: 1.00, 10.50).",
     },
 
     referencia: {
@@ -97,8 +96,9 @@ const expresiones = {
         mensajeError: "La marca debe iniciar con mayúscula y tener entre 5 y 11 caracteres.",
     },
     medida: {
-        expresion: /^\d+(\.\d+)?\s?(ml|L|g|kg|m|cm|mm)$/,
-        mensajeError: "",
+        // Acepta número + unidad, con o sin espacio, en mayúsculas o minúsculas.
+        expresion: /^\d+(?:[.,]\d+)?\s*(?:ml|l|g|kg|mg|m|cm|mm|unidad(?:es)?|caja(?:s)?|frasco(?:s)?|tableta(?:s)?|ampolla(?:s)?|sobre(?:s)?|tubo(?:s)?|botella(?:s)?|pote(?:s)?|par(?:es)?)$/i,
+        mensajeError: "La medida debe ser número + unidad (ej.: 200 ml, 10 g, 1 caja).",
     },
     stockMinimo: {
         expresion: /^([1-9]{1})([0-9]{1})?$/,
@@ -131,6 +131,10 @@ const expresiones = {
     id_categoria: {
         expresion: /^[a-zA-Z0-9]{10,}$/,
         mensajeError: "El servicio esta mal seleccionado",
+    },
+    id_servicioMedico: {
+        expresion: /^[a-zA-Z0-9]{10,}$/,
+        mensajeError: "El servicio médico esta mal seleccionado",
     },
     id_doctor: {
         expresion: /^[a-zA-Z0-9]{10,}$/,
@@ -185,12 +189,12 @@ const expresiones = {
     },
 
     precioD: {
-        expresion: /^(?!0+([.,]0+)?$)\d+([.,]\d+)?$/,
-        mensajeError: "El precio debe ser un número válido, puede incluir decimales con punto o coma",
+        expresion: /^(?=.*[1-9])(?:\d+|\d{1,3}(?:[.,]\d{3})+)(?:[.,]\d{1,2})?$/,
+        mensajeError: "El precio debe ser un número mayor que cero, con hasta 2 decimales (ej: 1.00, 10.50).",
     },
     precioBs: {
-        expresion: /^(?!(0|1)([.,]|$))\d+([.,]\d+)?$/,
-        mensajeError: "El precio debe ser un número válido, puede incluir decimales con punto o coma",
+        expresion: /^(?=.*[1-9])(?:\d+|\d{1,3}(?:[.,]\d{3})+)(?:[.,]\d{1,2})?$/,
+        mensajeError: "El precio debe ser un número mayor que cero, con hasta 2 decimales (ej: 1.00, 10.50).",
     },
     id_especialidad: {
         expresion: /^[a-zA-Z0-9]{10,}$/,
@@ -199,59 +203,73 @@ const expresiones = {
 };
 
 // Nueva función para validar fechas no futuras ni pasadas
-function validarFecha(input, arrayElementos, campo, formulario) {
+function validarFecha(input, arrayElementos, campo, formulario, esEdicion = false) {
     let { pError, check, error } = arrayElementos;
     const valorFecha = new Date(input.value);
     const fechaHoy = new Date();
     // Establece el tiempo a la medianoche para comparación
     fechaHoy.setHours(0, 0, 0, 0);
 
-    pError.classList.add("fw-bold");
-    pError.classList.add("p-error-validaciones");
+    if (pError) {
+        pError.classList.add("fw-bold");
+        pError.classList.add("p-error-validaciones");
+    }
 
     if (campo == "fn") {
         actualizarEstadoInput(input, "incorrecto", formulario);
         if (!expresiones.fn.expresion.test(input.value)) {
-            pError.textContent = "La fecha debe tener el formato YYYY-MM-DD.";
-            pError.classList.remove("d-none");
+            if (pError) {
+                pError.textContent = "La fecha debe tener el formato YYYY-MM-DD.";
+                pError.classList.remove("d-none");
+            }
             chulitoYX(check, error, "inValido");
             return false;
         } else if (valorFecha > fechaHoy) {
-            pError.textContent = "La fecha no puede ser del futuro.";
-            pError.classList.remove("d-none");
+            if (pError) {
+                pError.textContent = "La fecha no puede ser del futuro.";
+                pError.classList.remove("d-none");
+            }
             chulitoYX(check, error, "inValido");
             return false;
         }
     } else if (campo == "fechaDeCita") {
         actualizarEstadoInput(input, "incorrecto", formulario);
         if (!expresiones.fn.expresion.test(input.value)) {
-            pError.textContent = "La fecha debe tener el formato YYYY-MM-DD.";
-            pError.classList.remove("d-none");
+            if (pError) {
+                pError.textContent = "La fecha debe tener el formato YYYY-MM-DD.";
+                pError.classList.remove("d-none");
+            }
             chulitoYX(check, error, "inValido");
             return false;
         } else if (valorFecha < fechaHoy) {
-            pError.textContent = "La fecha no puede ser del pasado.";
-            pError.classList.remove("d-none");
+            if (pError) {
+                pError.textContent = "La fecha no puede ser del pasado.";
+                pError.classList.remove("d-none");
+            }
             chulitoYX(check, error, "inValido");
             return false;
         }
     } else if (campo === "fechaDeVencimiento") {
         actualizarEstadoInput(input, "incorrecto", formulario);
         if (!expresiones.fechaDeVencimiento.expresion.test(input.value)) {
-            pError.textContent = "La fecha debe tener el formato YYYY-MM-DD.";
-            pError.classList.remove("d-none");
+            if (pError) {
+                pError.textContent = "La fecha debe tener el formato YYYY-MM-DD.";
+                pError.classList.remove("d-none");
+            }
             chulitoYX(check, error, "inValido");
             return false;
-        } else if (valorFecha <= fechaHoy) {
-            pError.textContent = "La fecha de vencimiento no puede ser del pasado o de hoy.";
-            pError.classList.remove("d-none");
+        } else if (!esEdicion && valorFecha <= fechaHoy) {
+            if (pError) {
+                pError.textContent = "La fecha de vencimiento no puede ser del pasado o de hoy.";
+                pError.classList.remove("d-none");
+            }
             chulitoYX(check, error, "inValido");
             return false;
         }
     }
     // Si pasa todas las validaciones
     chulitoYX(check, error, "valido");
-    pError.classList.add("d-none");
+    if (pError) pError.classList.add("d-none");
     actualizarEstadoInput(input, "correcto", formulario);
     return true;
 }
@@ -259,27 +277,149 @@ function validarFecha(input, arrayElementos, campo, formulario) {
 // Función para validar los campos de tipo <select>
 function validarSelect(select, arrayElementos, campos, formulario, attExpresion) {
     let { pError, check, error } = arrayElementos;
-    pError.classList.add("fw-bold");
-    pError.classList.add("p-error-validaciones");
+    if (pError) {
+        pError.classList.add("fw-bold");
+        pError.classList.add("p-error-validaciones");
+    }
 
-    if (select.value === "selection" || select.value === "" || !expresiones[attExpresion].expresion.test(select.value)) {
-        pError.textContent = "Por favor, selecciona una opción válida.";
-        pError.classList.remove("d-none");
+    const definicion = expresiones[attExpresion];
 
-        //chulito y equis
-        chulitoYX(check, error, "inValido");
-        campos[select.name] = false;
-        actualizarEstadoInput(select, "incorrecto", formulario);
-        return false;
-    } else {
-        pError.classList.add("d-none");
-
-        //chulito y equis
-        chulitoYX(check, error, "valido");
+    // Un select sin regla explícita no debe bloquear el envío.
+    if (!definicion?.expresion) {
         campos[select.name] = true;
         actualizarEstadoInput(select, "correcto", formulario);
         return true;
     }
+
+    const valorValido =
+        select.value !== "selection" &&
+        select.value !== "" &&
+        definicion.expresion.test(select.value);
+
+    if (!valorValido) {
+        if (pError) {
+            pError.textContent = "Por favor, selecciona una opción válida.";
+            pError.classList.remove("d-none");
+        }
+        chulitoYX(check, error, "inValido");
+        campos[select.name] = false;
+        actualizarEstadoInput(select, "incorrecto", formulario);
+        return false;
+    }
+
+    if (pError) pError.classList.add("d-none");
+    chulitoYX(check, error, "valido");
+    campos[select.name] = true;
+    actualizarEstadoInput(select, "correcto", formulario);
+    return true;
+}
+
+// Función que valida un campo individual
+function validarCampo(expresion, input, campo, campos, formulario, arrayElementos, mensajeError, valorAValidar) {
+    let { pError, check, error } = arrayElementos;
+    const valor = valorAValidar !== undefined ? valorAValidar : input.value;
+
+    if (pError) {
+        pError.innerText = mensajeError;
+        pError.classList.add("fw-bold");
+        pError.classList.add("p-error-validaciones");
+    }
+
+    if (expresion.test(valor)) {
+        actualizarEstadoInput(input, "correcto", formulario);
+        if (pError) pError.classList.add("d-none");
+        chulitoYX(check, error, "valido");
+        campos[campo] = true;
+        return true;
+    }
+
+    actualizarEstadoInput(input, "incorrecto", formulario);
+    if (pError) pError.classList.remove("d-none");
+    chulitoYX(check, error, "inValido");
+    campos[campo] = false;
+    return false;
+}
+
+/**
+ * Valida un input concreto y pinta su estado. Centraliza la lógica para que
+ * los eventos y el submit validen exactamente igual.
+ */
+function validarElemento(input, formulario, campos) {
+    const nameInput = input.name;
+    const campoCustom = input.closest(".campo-custom");
+    const arrayElementos = {
+        pError: campoCustom?.querySelector("p"),
+        check: campoCustom?.querySelector(".check"),
+        error: campoCustom?.querySelector(".error"),
+    };
+
+    // Campos de referencia (por ejemplo, el precio en Bs calculado desde USD):
+    // no se validan ni se pintan como error.
+    if (input.dataset.referencia === "true" || input.readOnly) {
+        input.parentElement?.classList.remove("invalido");
+        campos[nameInput] = true;
+        return true;
+    }
+
+    if (input.type === "file") {
+        const archivoOpcionalVacio = !input.files.length && input.dataset.optionalFile === "true";
+        const valido = archivoOpcionalVacio || input.dataset.imageValid === "true";
+        input.parentElement.classList.toggle("valido", valido);
+        input.parentElement.classList.toggle("invalido", !valido);
+        campos[nameInput] = valido;
+        return valido;
+    }
+
+    if (input.tagName === "SELECT") {
+        return validarSelect(input, arrayElementos, campos, formulario, nameInput);
+    }
+
+    if (nameInput === "fn" || nameInput === "fechaDeCita" || nameInput === "fechaDeVencimiento") {
+        const valido = validarFecha(
+            input,
+            arrayElementos,
+            nameInput,
+            formulario,
+            formulario.classList.contains("editar"),
+        );
+        campos[nameInput] = valido;
+        return valido;
+    }
+
+    const definicion = expresiones[nameInput];
+
+    // Un campo sin regla explícita no debe bloquear el envío.
+    if (!definicion?.expresion) {
+        campos[nameInput] = true;
+        return true;
+    }
+
+    return validarCampo(
+        definicion.expresion,
+        input,
+        nameInput,
+        campos,
+        formulario,
+        arrayElementos,
+        definicion.mensajeError ?? "",
+    );
+}
+
+// Función que valida los campos cada vez que ocurre un evento en un input
+function validarFormulario(e, formulario, campos) {
+    validarElemento(e.target, formulario, campos);
+}
+
+/**
+ * true si el campo está visible y por tanto debe validarse en el submit.
+ * Los campos ocultos al editar (por ejemplo, la fecha de vencimiento del
+ * insumo) se ignoran para no bloquear el envío.
+ */
+function campoVisible(input) {
+    const campo = input.closest(".campo-custom");
+    if (!campo) return true;
+    if (campo.classList.contains("d-none")) return false;
+    return campo.offsetParent !== null;
 }
 
 export function inicializarValidacionFormulario(formulario) {
@@ -309,91 +449,66 @@ export function inicializarValidacionFormulario(formulario) {
 
     // Retornar función verificadora
     return function verificarFormulario() {
-        return Array.from(inputs).every((input) => {
-            if (input.type === "file") {
-                if (!input.files.length && input.dataset.optionalFile === "true") return true;
-                return input.dataset.imageValid === "true";
-            }
-            return input.parentElement.classList.contains("valido");
+        let primerInvalido = null;
+
+        Array.from(inputs).forEach((input) => {
+            if (!campoVisible(input)) return;
+            if (input.disabled || input.readOnly) return;
+
+            const valido = validarElemento(input, formulario, campos);
+            if (!valido && !primerInvalido) primerInvalido = input;
         });
-    };
-}
-// Función que valida los campos cada vez que ocurre un evento en un input
-function validarFormulario(e, formulario, campos) {
-    const input = e.target;
-    const nameInput = input.name;
-    let mensajeError = expresiones[input.name]?.mensajeError ?? "Seleccione una imagen JPG o PNG válida.";
-    let campoCustom = input.closest(".campo-custom");
 
-    if (input.type === "file") {
-        const archivoOpcionalVacio = !input.files.length && input.dataset.optionalFile === "true";
-        const valido = archivoOpcionalVacio || input.dataset.imageValid === "true";
-        input.parentElement.classList.toggle("valido", valido);
-        input.parentElement.classList.toggle("invalido", !valido);
-        campos[nameInput] = valido;
-        return;
-    }
-
-    let pError = campoCustom?.querySelector("p");
-    let check = campoCustom?.querySelector(".check");
-    let error = campoCustom?.querySelector(".error");
-    let arrayElementos = {
-        pError: pError,
-        check: check,
-        error: error,
-    };
-
-    // validar select
-    if (input.tagName === "SELECT") {
-        validarSelect(input, arrayElementos, campos, formulario, nameInput);
-    } else if (nameInput === "fn" || nameInput === "fechaDeCita" || nameInput === "fechaDeVencimiento") {
-        campos[nameInput] = validarFecha(input, arrayElementos, nameInput, formulario);
-    } else {
-        const expresion = expresiones[nameInput].expresion;
-        if (expresion) {
-            validarCampo(expresion, input, nameInput, campos, formulario, arrayElementos, mensajeError);
+        if (primerInvalido) {
+            primerInvalido.focus({ preventScroll: true });
+            primerInvalido.scrollIntoView({ block: "center", behavior: "smooth" });
+            return false;
         }
-    }
+
+        return true;
+    };
 }
-// Función que valida los campos cada vez que se abra el modal de editar
 
-// Función que valida un campo individual
-function validarCampo(expresion, input, campo, campos, formulario, arrayElementos, mensajeError, valorAValidar) {
-    let { pError, check, error } = arrayElementos;
-    const valor = valorAValidar !== undefined ? valorAValidar : input.value;
+/**
+ * Devuelve las etiquetas de los campos que quedaron en estado inválido.
+ * Se usa para mostrar un resumen concreto ("Revise: Precio, Medida").
+ */
+export function obtenerCamposInvalidos(formulario) {
+    const etiquetas = [];
 
-    pError.innerText = mensajeError;
-    pError.classList.add("fw-bold");
-    pError.classList.add("p-error-validaciones");
+    formulario.querySelectorAll(".input-validar").forEach((input) => {
+        const contenedor = input.parentElement;
+        if (!contenedor?.classList.contains("invalido")) return;
 
-    if (expresion.test(valor)) {
-        actualizarEstadoInput(input, "correcto");
-        pError.classList.add("d-none");
-        chulitoYX(check, error, "valido");
-        campos[campo] = true;
-    } else {
-        actualizarEstadoInput(input, "incorrecto");
-        pError.classList.remove("d-none");
-        chulitoYX(check, error, "inValido");
-        campos[campo] = false;
-    }
+        const campo = input.closest(".campo-custom");
+        const etiqueta =
+            campo?.previousElementSibling?.textContent?.trim() || input.name;
+
+        if (etiqueta && !etiquetas.includes(etiqueta)) {
+            etiquetas.push(etiqueta);
+        }
+    });
+
+    return etiquetas;
 }
 
 // Función que actualiza el aspecto visual del input según su estado de validación
 function actualizarEstadoInput(input, estado) {
+    if (!input.parentElement) return;
     input.parentElement.classList.toggle("valido", estado === "correcto");
     input.parentElement.classList.toggle("invalido", estado === "incorrecto");
 }
 
 export function chulitoYX(check, error, Validar) {
-    if (Validar === "valido") {
-        check.classList.remove("d-none");
-        error.classList.add("d-none");
-    } else if (Validar === "inValido") {
-        check.classList.add("d-none");
-        error.classList.remove("d-none");
-    } else if (Validar === "vacio") {
-        check.classList.add("d-none");
-        error.classList.add("d-none");
+    if (check) {
+        if (Validar === "valido") check.classList.remove("d-none");
+        else if (Validar === "inValido") check.classList.add("d-none");
+        else if (Validar === "vacio") check.classList.add("d-none");
+    }
+
+    if (error) {
+        if (Validar === "valido") error.classList.add("d-none");
+        else if (Validar === "inValido") error.classList.remove("d-none");
+        else if (Validar === "vacio") error.classList.add("d-none");
     }
 }

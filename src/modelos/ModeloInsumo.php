@@ -48,7 +48,7 @@ class ModeloInsumo extends ModelBase
 	public function InsumosVencidos($inicio = 0, $limite = 10, $buscar = '', $ordenColumna = 'id_entrada', $ordenDir = 'DESC')
 	{
 		try {
-			$sql = "SELECT ei.fechaDeVencimiento,ei.id_entradaDeInsumo,i.imagen,i.nombre,i.descripcion,i.marca,i.medida,i.precio,i.stockMinimo,i.iva,i.id_insumo AS id_insumo_e,e.*,ei.cantidad_disponible AS cantidad_entrada, ei.precio AS precio_entrada ,p.nombre AS proveedor FROM entrada_insumo ei INNER JOIN insumo i ON i.id_insumo = ei.id_insumo INNER JOIN entrada e ON e.id_entrada = ei.id_entrada INNER JOIN proveedor p ON p.id_proveedor = e.id_proveedor WHERE ei.fechaDeVencimiento <= CURRENT_DATE";
+			$sql = "SELECT ei.fechaDeVencimiento,ei.id_entradaDeInsumo,i.imagen,i.nombre,i.descripcion,i.marca,i.medida,i.precio,i.stockMinimo,i.iva,i.id_insumo AS id_insumo_e,e.*,ei.cantidad_disponible AS cantidad_entrada, ei.precio AS precio_entrada ,p.nombre AS proveedor FROM entrada_insumo ei INNER JOIN insumo i ON i.id_insumo = ei.id_insumo INNER JOIN entrada e ON e.id_entrada = ei.id_entrada INNER JOIN proveedor p ON p.id_proveedor = e.id_proveedor WHERE ei.fechaDeVencimiento <= CURRENT_DATE AND ei.cantidad_disponible > 0";
 
 			$data = [];
 
@@ -76,7 +76,7 @@ class ModeloInsumo extends ModelBase
 	{
 		$data = [];
 
-		$sql = "SELECT COUNT(*) as total  FROM entrada_insumo ei INNER JOIN insumo i ON i.id_insumo = ei.id_insumo INNER JOIN entrada e ON e.id_entrada = ei.id_entrada INNER JOIN proveedor p ON p.id_proveedor = e.id_proveedor WHERE ei.fechaDeVencimiento <= CURRENT_DATE";
+		$sql = "SELECT COUNT(*) as total  FROM entrada_insumo ei INNER JOIN insumo i ON i.id_insumo = ei.id_insumo INNER JOIN entrada e ON e.id_entrada = ei.id_entrada INNER JOIN proveedor p ON p.id_proveedor = e.id_proveedor WHERE ei.fechaDeVencimiento <= CURRENT_DATE AND ei.cantidad_disponible > 0";
 
 		if (!empty($buscar)) {
 			$sql .= " AND (i.nombre LIKE :buscar OR p.nombre LIKE :buscar OR ei.fechaDeVencimiento LIKE :buscar OR e.fechaDeIngreso LIKE :buscar OR ei.cantidad_entrante LIKE :buscar OR ei.precio LIKE :buscar OR e.numero_de_lote LIKE :buscar)";
@@ -530,8 +530,13 @@ class ModeloInsumo extends ModelBase
 
 	public function setPrecio($precioD)
 	{
-		if (!preg_match('/^(?!0+([.,]0+)?$)\d+([.,]\d+)?$/', $precioD)) {
-			throw new \InvalidArgumentException('El precio debe ser mayor a 0.');
+		$texto = trim((string)$precioD);
+		// Misma regla que el frontend: número > 0 con hasta 2 decimales.
+		if (!preg_match('/^\d+(?:[.,]\d{1,2})?$/', $texto)) {
+			throw new \InvalidArgumentException('El precio debe ser un número mayor que cero con hasta 2 decimales.');
+		}
+		if ((float)str_replace(',', '.', $texto) <= 0) {
+			throw new \InvalidArgumentException('El precio debe ser mayor que cero.');
 		}
 		$this->precio = $precioD;
 	}
@@ -587,8 +592,14 @@ class ModeloInsumo extends ModelBase
 
 	public function setMedida($medida)
 	{
-		if (!preg_match('/^\d+(\.\d+)?\s?(kg|g|mg|l|ml|m|cm|mm)$/i', $medida)) {
-			throw new \InvalidArgumentException('La medida no es válida.');
+		// Se normalizan espacios y se aceptan las unidades habituales del
+		// inventario, en mayúsculas o minúsculas y con o sin espacio.
+		$medida = trim(preg_replace('/\s+/', ' ', (string)$medida));
+
+		$patron = '/^\d+(?:[.,]\d+)?\s*(?:ml|l|g|kg|mg|m|cm|mm|unidad(?:es)?|caja(?:s)?|frasco(?:s)?|tableta(?:s)?|ampolla(?:s)?|sobre(?:s)?|tubo(?:s)?|botella(?:s)?|pote(?:s)?|par(?:es)?)$/i';
+
+		if (!preg_match($patron, $medida)) {
+			throw new \InvalidArgumentException('La medida debe ser número + unidad (ej.: 200 ml, 10 g, 1 caja).');
 		}
 
 		$this->medida = $medida;

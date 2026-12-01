@@ -33,7 +33,7 @@ class ModeloUsuarios extends ModelBase
     public function selectAllUser()
     {
         try {
-            $sql = 'SELECT u.usuario as user, u.id_usuario, u.id_rol, u.imagen, u.correo, p.id_personal,p.nacionalidad,p.cedula,p.nombre,p.apellido,p.telefono FROM segurity.usuario u INNER JOIN bd.personal p on p.usuario = u.id_usuario INNER JOIN segurity.rol r on u.id_rol = r.id_rol WHERE u.estado != "BLOQUED" ';
+            $sql = 'SELECT u.usuario as user, u.id_usuario, u.id_rol, r.nombre AS rol, u.imagen, u.correo, p.id_personal,p.nacionalidad,p.cedula,p.nombre,p.apellido,p.telefono FROM segurity.usuario u INNER JOIN bd.personal p on p.usuario = u.id_usuario INNER JOIN segurity.rol r on u.id_rol = r.id_rol WHERE u.estado != "BLOQUED" ';
             $this->setSQL($sql);
             return $this->read();
         } catch (\Exception $e) {
@@ -46,7 +46,7 @@ class ModeloUsuarios extends ModelBase
     public function select()
     {
         try {
-            $sql = 'SELECT u.usuario as user, u.id_usuario, u.id_rol, u.imagen, u.correo, p.id_personal,p.nacionalidad,p.cedula,p.nombre,p.apellido,p.telefono FROM segurity.usuario u INNER JOIN bd.personal p on p.usuario = u.id_usuario INNER JOIN segurity.rol r on u.id_rol = r.id_rol WHERE u.estado= "ACT" AND p.id_especialidad IS NOT null';
+            $sql = 'SELECT u.usuario as user, u.id_usuario, u.id_rol, r.nombre AS rol, u.imagen, u.correo, p.id_personal,p.nacionalidad,p.cedula,p.nombre,p.apellido,p.telefono FROM segurity.usuario u INNER JOIN bd.personal p on p.usuario = u.id_usuario INNER JOIN segurity.rol r on u.id_rol = r.id_rol WHERE u.estado= "ACT" AND r.nombre NOT IN ("Administrador", "Superadmin")';
             $this->setSQL($sql);
             return $this->read();
         } catch (\Exception $e) {
@@ -60,7 +60,7 @@ class ModeloUsuarios extends ModelBase
     public function selectAdmin()
     {
         try {
-            $sql = 'SELECT u.usuario as user, u.id_usuario, u.id_rol, u.imagen, u.correo, p.id_personal,p.nacionalidad,p.cedula,p.nombre,p.apellido,p.telefono FROM segurity.usuario u INNER JOIN bd.personal p on p.usuario = u.id_usuario INNER JOIN segurity.rol r on u.id_rol = r.id_rol WHERE u.estado= "ACT" AND p.id_especialidad IS null';
+            $sql = 'SELECT u.usuario as user, u.id_usuario, u.id_rol, r.nombre AS rol, u.imagen, u.correo, p.id_personal,p.nacionalidad,p.cedula,p.nombre,p.apellido,p.telefono FROM segurity.usuario u INNER JOIN bd.personal p on p.usuario = u.id_usuario INNER JOIN segurity.rol r on u.id_rol = r.id_rol WHERE u.estado= "ACT" AND r.nombre IN ("Administrador", "Superadmin")';
             $this->setSQL($sql);
             return $this->read();
         } catch (\Exception $e) {
@@ -228,6 +228,15 @@ class ModeloUsuarios extends ModelBase
 
             $datosActualizacion = ['usuario' => $this->getUsuario()];
             $sql = 'UPDATE usuario SET usuario = :usuario';
+
+            // El rol solo se actualiza cuando el formulario lo envía. Si el
+            // selector está deshabilitado (usuario propio o Superadmin), el
+            // controlador no llama a setIdRol() y el rol actual se conserva.
+            if ($this->getIdRol() !== null) {
+                $datosActualizacion['id_rol'] = $this->getIdRol();
+                $sql .= ', id_rol = :id_rol';
+            }
+
             if ($this->getImagen() !== null) {
                 $sql = "SELECT imagen FROM usuario WHERE id_usuario=:id_usuario";
                 $this->setSQL($sql);

@@ -27,7 +27,8 @@
             <th class="text-dark">Fecha De Ingreso</th>
             <th class="text-dark">Fecha De Vencimiento</th>
             <th class="text-dark">Cantidad</th>
-            <th class="text-dark">Precio</th>
+            <th class="text-dark">Precio USD</th>
+            <th class="text-dark">Precio Bs (ref.)</th>
             <th class="text-dark">Numero De Lote</th>
             <th class="text-dark">Acciones</th>
           </tr>

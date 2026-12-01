@@ -210,7 +210,12 @@ export const initConversion = (form) => {
   const dolares = Array.from(form.querySelectorAll(".precioDolares"));
   const bolivares = Array.from(form.querySelectorAll(".precioBolivares"));
   const pares = dolares.slice(0, Math.min(dolares.length, bolivares.length))
-    .map((usd, index) => ({ usd, bs: bolivares[index] }));
+    .map((usd, index) => ({
+      usd,
+      bs: bolivares[index],
+      // El precio en Bs puede ser solo una referencia calculada desde USD.
+      soloLectura: bolivares[index].readOnly || bolivares[index].disabled,
+    }));
 
   if (pares.length === 0) return;
   formulariosInicializados.add(form);
@@ -245,13 +250,17 @@ export const initConversion = (form) => {
     const avisoError = resultado.error
       ? " No se pudo actualizar; se usa la última tasa disponible."
       : "";
-    indicacion.textContent =
-      `Escribe el precio en cualquiera de las monedas; el otro se calcula automáticamente. Tasa: ${formatBS(tipoCambio)} por USD${fechaTexto}.${avisoError}`;
+    indicacion.textContent = haySoloLectura
+      ? `El precio se guarda en USD; los Bs son una referencia calculada con la tasa: ${formatBS(tipoCambio)} por USD${fechaTexto}.${avisoError}`
+      : `Escribe el precio en cualquiera de las monedas; el otro se calcula automáticamente. Tasa: ${formatBS(tipoCambio)} por USD${fechaTexto}.${avisoError}`;
     indicacion.classList.toggle("text-danger", Boolean(resultado.error));
   };
 
+  const haySoloLectura = pares.some((par) => par.soloLectura);
+
   const actualizarPar = (par, origen) => {
     if (actualizando) return;
+    if (par.soloLectura && origen === "bs") return;
 
     paresEditados.set(par, origen);
     const destino = origen === "usd" ? par.bs : par.usd;
@@ -283,9 +292,12 @@ export const initConversion = (form) => {
 
   pares.forEach((par) => {
     par.usd.addEventListener("input", () => actualizarPar(par, "usd"));
-    par.bs.addEventListener("input", () => actualizarPar(par, "bs"));
+    if (!par.soloLectura) {
+      par.bs.addEventListener("input", () => actualizarPar(par, "bs"));
+    }
 
-    [par.usd, par.bs].forEach((input) => {
+    const entradas = par.soloLectura ? [par.usd] : [par.usd, par.bs];
+    entradas.forEach((input) => {
       input.addEventListener("blur", () => {
         const monto = parseMonto(input.value);
         if (monto === null || input.value.trim() === "") return;
@@ -302,8 +314,10 @@ export const initConversion = (form) => {
     if (tipoCambio <= 0) return;
 
     pares.forEach((par) => {
-      const origen = paresEditados.get(par) ??
-        (par.usd.value.trim() !== "" ? "usd" : "bs");
+      const origen = par.soloLectura
+        ? "usd"
+        : paresEditados.get(par) ??
+          (par.usd.value.trim() !== "" ? "usd" : "bs");
       const monto = parseMonto(origen === "usd" ? par.usd.value : par.bs.value);
       if (monto !== null) actualizarPar(par, origen);
     });

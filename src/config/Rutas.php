@@ -102,15 +102,7 @@ class Rutas
             die("Método no encontrado");
         }
 
-        // Solo los métodos públicos del controlador son enrutables; las
-        // funciones auxiliares no deben exponerse por URL.
-        if ($this->controlador === "ControllerValidaciones" && !in_array($metodo, [
-            "cola", "detalle", "propuestas", "tomar", "decidir", "visto",
-            "aprobarPropuesta", "rechazarPropuesta",
-        ], true)) {
-            header("location: /Inicio/inicio");
-            die("Método no permitido");
-        }
+        // La ejecución de los métodos del controlador se valida más abajo.
 
         if (in_array($this->controlador, ["ControllerIniciarSesion", "ControllerRecuperarContr"])) {
             call_user_func($metodo, $parametro ?? []);
@@ -206,7 +198,7 @@ class Rutas
             }
 
         }
-        if ($this->controlador == "ControllerInicio" || $this->controlador == "ControllerPerfil" || $this->controlador == "ControllerApi" || $this->controlador == "ControllerBitacora" || $this->controlador == "ControllerChat" || $this->controlador == "ControllerValidaciones") {
+        if ($this->controlador == "ControllerInicio" || $this->controlador == "ControllerPerfil" || $this->controlador == "ControllerApi" || $this->controlador == "ControllerBitacora" || $this->controlador == "ControllerChat") {
             call_user_func($metodo, $parametro ?? []);
             return;
         }

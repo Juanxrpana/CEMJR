@@ -35,8 +35,8 @@ $idHospitalizacion = isset($_GET['idH']) ? preg_replace('/[^0-9]/', '', (string)
 
             <div class=" d-flex align-items-end ">
                 <button id="botonAgregar"
-                    class="d-none caja-btn-margin btn btn-modals"
-                    data-bs-toggle="modal" data-bs-target="#modal-agregar">
+                    class="caja-btn-margin btn btn-modals"
+                    data-bs-toggle="modal" data-bs-target="#modal-agregar" disabled>
                     <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor"
                         class="bi bi-plus-circle" viewBox="0 0 16 16">
                         <path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14zm0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16z" />
@@ -46,8 +46,8 @@ $idHospitalizacion = isset($_GET['idH']) ? preg_replace('/[^0-9]/', '', (string)
                     Agregar Servicio
                 </button>
                 <div class="p-2"></div>
-                <button class="d-none caja-btn-margin btn btn-modals"
-                    data-bs-toggle="modal" data-bs-target="#modal-agregar-insumos" id="btnInsumos">
+                <button class="caja-btn-margin btn btn-modals"
+                    data-bs-toggle="modal" data-bs-target="#modal-agregar-insumos" id="btnInsumos" disabled>
                     <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor"
                         class="bi bi-capsule" viewBox="0 0 16 16">
                         <path
@@ -65,6 +65,16 @@ $idHospitalizacion = isset($_GET['idH']) ? preg_replace('/[^0-9]/', '', (string)
                     </svg>
                     Agregar Paciente
                 </button>
+
+                <button class="d-none caja-btn-margin btn btn-modals"
+                    data-bs-toggle="modal" data-bs-target="#modalCliente" id="btnAddClienteFactura">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor"
+                        class="bi bi-person-plus" viewBox="0 0 16 16">
+                        <path d="M6 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm2 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1h-6v-1z" />
+                        <path d="M13.5 5a.5.5 0 0 1 .5.5V7h1.5a.5.5 0 0 1 0 1H14v1.5a.5.5 0 0 1-1 0V8h-1.5a.5.5 0 0 1 0-1H13V5.5a.5.5 0 0 1 .5-.5z" />
+                    </svg>
+                    Agregar Cliente
+                </button>
             </div>
             <!-- </div> -->
 
@@ -72,6 +82,12 @@ $idHospitalizacion = isset($_GET['idH']) ? preg_replace('/[^0-9]/', '', (string)
             <div class="d-flex">
 
                 <div class="mt-4 validar caja-buscador-paciente-factura" id="form-buscador">
+                    <div class="d-flex justify-content-end mb-2" id="tabsModoFactura" role="group" aria-label="Tipo de facturación">
+                        <div class="btn-group btn-group-sm" role="group">
+                            <button type="button" class="btn btn-outline-primary active" data-modo="paciente">Paciente</button>
+                            <button type="button" class="btn btn-outline-primary" data-modo="cliente">Cliente</button>
+                        </div>
+                    </div>
                     <!-- El submit se cancela en f.js: buscar nunca recarga la página. -->
                     <form id="form-buscador-factura" class="d-flex justify-content-end" autocomplete="off" novalidate>
                         <input class="form-control input-buscar tamaño-input-buscar" type="text" name="cedula"
@@ -89,6 +105,17 @@ $idHospitalizacion = isset($_GET['idH']) ? preg_replace('/[^0-9]/', '', (string)
                         </button>
                     </form>
                 </div>
+            </div>
+        </div>
+
+        <div id="estadoVacioFactura" class="alert alert-light border mb-3" role="status">
+            <strong>Busque un paciente o cliente para comenzar.</strong>
+            Puede facturar a un paciente con cita o hacer una venta directa a un cliente.
+            <div class="d-flex flex-wrap gap-2 mt-2 small">
+                <span class="badge bg-primary">1. Persona</span>
+                <span class="badge bg-secondary">2. Servicios/Insumos</span>
+                <span class="badge bg-secondary">3. Pago</span>
+                <span class="badge bg-secondary">4. Confirmar</span>
             </div>
         </div>
 
@@ -136,9 +163,9 @@ $idHospitalizacion = isset($_GET['idH']) ? preg_replace('/[^0-9]/', '', (string)
             <div class="d-flex justify-content-between align-items-center mt-5">
                 <div id="btnVaciar-Siguiente">
                     <div class="d-flex" id="cajaVaciarTotalSiguiente">
-                        <button class="d-none btn btn-agregarConsulta ms-3 me-4 btn-escondidos"
+                        <button class="d-none btn btn-outline-secondary ms-3 me-4 btn-escondidos"
                             id="vaciarTabla">VACIAR</button>
-                        <button id="btnSiguiente" class="d-none btn btn-agregarConsulta btn-escondidos"
+                        <button id="btnSiguiente" class="d-none btn btn-modals btn-escondidos"
                             data-bs-toggle="modal" data-bs-target="#modal-cliente">SIGUIENTE</button>
                     </div>
                 </div>

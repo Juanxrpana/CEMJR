@@ -10,7 +10,7 @@ import {
   setImgWithFallback,
 } from "./generic/funtionGeneric.js";
 import Paginator from "./generic/Paginator.js"; //paginacion
-import { inicializarValidacionFormulario } from "./generic/expresionesModulares.js";
+import { inicializarValidacionFormulario, obtenerCamposInvalidos } from "./generic/expresionesModulares.js";
 import { initConversion } from "./generic/coversion.js";
 
 addEventListener("DOMContentLoaded", function () {
@@ -404,6 +404,16 @@ addEventListener("DOMContentLoaded", function () {
       document.getElementById("vencimiento").classList.remove("d-none");
       contenedorImgEditar.classList.add("d-none");
 
+      // Al editar se ocultan los campos que no son editables. Al volver a
+      // "Registrar" hay que mostrarlos de nuevo para que la validación y el
+      // formulario completo funcionen.
+      formInsumos.querySelectorAll(".campo-custom").forEach((campo) => {
+        campo.classList.remove("d-none");
+        if (campo.previousElementSibling) {
+          campo.previousElementSibling.classList.remove("d-none");
+        }
+      });
+
       modalLabelInsumos.innerText = "Agrega Insumos";
       btnModalInsumos.innerText = "Agregar";
 
@@ -427,9 +437,12 @@ addEventListener("DOMContentLoaded", function () {
         console.log("guardar");
       }
     } else {
+      const invalidos = obtenerCamposInvalidos(formInsumos);
       alertError(
         "Error",
-        "Por favor verifique que todos los datos estén correctos.",
+        invalidos.length
+          ? `Revise: ${invalidos.join(", ")}`
+          : "Por favor verifique que todos los datos estén correctos.",
       );
     }
   });

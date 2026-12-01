@@ -14,6 +14,8 @@ import {
 
 import { inicializarValidacionFormulario } from "../generic/expresionesModulares.js";
 const url = "/Usuarios";
+const idSesionBlackList =
+  document.getElementById("id_usuario_session_hash")?.value ?? "";
 
 addEventListener("DOMContentLoaded", function () {
   console.log("hola");
@@ -125,15 +127,25 @@ addEventListener("DOMContentLoaded", function () {
       // construir html de filas
       let html =
         '<option class="option-select-background" selected="" value="" disabled>Seleccionar Usuario</option>';
-      result.forEach((element) => {
-        html += `
+      result
+        .filter(
+          (element) =>
+            String(element.id_usuario) !== String(idSesionBlackList) &&
+            String(element.rol || "").trim().toLowerCase() !== "superadmin",
+        )
+        .forEach((element) => {
+          html += `
                 <option class="option-select-background" value="${element.id_usuario}">
                   ${element.user}
                 </option>
             `;
-      });
+        });
 
       selectUser.innerHTML = html;
+      if (selectUser.options.length <= 1) {
+        selectUser.innerHTML +=
+          '<option class="option-select-background" value="" disabled>No hay usuarios disponibles para bloquear</option>';
+      }
     } catch (error) {
       alertError("Error", error);
     }

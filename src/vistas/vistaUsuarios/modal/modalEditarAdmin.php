@@ -1,6 +1,21 @@
 <!--MODAL MOSTRAR-->
 
+<?php
+$idUsuarioSesionHash = hashId((int)($_SESSION['id_usuario'] ?? 0));
+$rolSuperadminHash = '';
+foreach (($datosRoles ?? []) as $rolDisponible) {
+    if (strcasecmp((string)$rolDisponible['nombre'], 'Superadmin') === 0) {
+        $rolSuperadminHash = (string)$rolDisponible['id_rol'];
+        break;
+    }
+}
+?>
 <?php foreach ($datosU as $dato): ?>
+    <?php
+    $esUsuarioPropio = (string)$dato['id_usuario'] === $idUsuarioSesionHash;
+    $esSuperadminObjetivo = $rolSuperadminHash !== '' && (string)$dato['id_rol'] === $rolSuperadminHash;
+    $rolEditable = !$esUsuarioPropio && !$esSuperadminObjetivo;
+    ?>
 
     <div id="modal-exampleEditar<?php echo $dato["id_usuario"]; ?>" uk-modal>
         <div class="uk-modal-dialog uk-modal-body tamaño-modal uk-card  uk-width-1-2@m">
@@ -55,6 +70,16 @@
 
                             </div>
 
+                            <label class="label-custom mt-3">Rol</label>
+                            <div class="margen-input-u w-auto grpFormCorrect">
+                                <select name="id_rol" class="input-modal input-u col-12" <?= $rolEditable ? '' : 'disabled' ?> title="<?= $esSuperadminObjetivo ? 'El rol Superadmin no se puede modificar.' : ($esUsuarioPropio ? 'No puede modificar su propio rol.' : '') ?>">
+                                    <?php foreach (($datosRoles ?? []) as $rolDisponible): ?>
+                                        <option value="<?= $rolDisponible['id_rol'] ?>" <?= (string)$rolDisponible['id_rol'] === (string)$dato['id_rol'] ? 'selected' : '' ?>>
+                                            <?= htmlspecialchars((string)$rolDisponible['nombre'], ENT_QUOTES, 'UTF-8') ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
 
                         </div>
 

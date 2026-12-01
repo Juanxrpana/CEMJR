@@ -41,19 +41,104 @@ const id_paciente = document.getElementById("id_paciente");
 const id_rol_global = document.getElementById("id_rol_global").value;
 const fnTextInfo = document.getElementById("fn-text");
 const direccionTextInfo = document.getElementById("direccion-text");
+const modalHistorialEl = document.getElementById("info-historial");
+const modalHistorial = modalHistorialEl ? new bootstrap.Modal(modalHistorialEl) : null;
 
 const selector = ".exampleTable";
 let dataPacientes = [];
+
+/** Texto visible para un dato del modal; los vacíos se muestran como "—". */
+const textoInfo = (valor) => {
+  const texto = String(valor ?? "").trim();
+  return texto === "" ? "—" : texto;
+};
+
+/** Edad en años a partir de la fecha de nacimiento (YYYY-MM-DD). */
+const calcularEdadTexto = (fechaNacimiento) => {
+  const coincidencia = /^(\d{4})-(\d{2})-(\d{2})/.exec(
+    String(fechaNacimiento ?? "").trim(),
+  );
+  if (!coincidencia) return "—";
+
+  const nacimiento = new Date(
+    Number(coincidencia[1]),
+    Number(coincidencia[2]) - 1,
+    Number(coincidencia[3]),
+  );
+  if (Number.isNaN(nacimiento.getTime())) return "—";
+
+  const hoy = new Date();
+  let edad = hoy.getFullYear() - nacimiento.getFullYear();
+  const mes = hoy.getMonth() - nacimiento.getMonth();
+  if (mes < 0 || (mes === 0 && hoy.getDate() < nacimiento.getDate())) edad--;
+
+  return edad >= 0 ? `${edad} años` : "—";
+};
+
+const setInfoTexto = (id, valor) => {
+  const elemento = document.getElementById(id);
+  if (elemento) elemento.textContent = textoInfo(valor);
+};
+
+const formatearFechaHora = (valor) => {
+  const texto = String(valor ?? "").trim();
+  if (texto === "") return "—";
+
+  const [fecha, hora] = texto.split(" ");
+  const partes = fecha.split("-");
+  if (partes.length !== 3 || partes[0] === "0000" || partes.some((p) => p === "")) {
+    return "—";
+  }
+
+  const fechaLocal = `${partes[2]}/${partes[1]}/${partes[0]}`;
+  return hora ? `${fechaLocal} ${hora.slice(0, 5)}` : fechaLocal;
+};
 
 //searchObectPattiens es para buscar los datos de un paciente especifico y retornar el objeto
 const searchObectPattiens = (id) =>
   dataPacientes.find((data) => data.id_paciente == id);
 
+const searchObectHistorial = (id) =>
+  dataPacientes.find((data) => data.id_control == id);
+
 //show info pacientes especifico
 const infoPatients = (id) => {
   let paciente = searchObectPattiens(id);
-  fnTextInfo.innerText = paciente.fn;
-  direccionTextInfo.innerText = paciente.direccion;
+  if (!paciente) return;
+
+  const cedulaPaciente = [paciente.nacionalidad, paciente.cedula]
+    .filter(Boolean)
+    .join("-");
+  setInfoTexto("info-paciente-cedula", cedulaPaciente);
+  setInfoTexto("info-paciente-nombre", paciente.nombre);
+  setInfoTexto("info-paciente-apellido", paciente.apellido);
+  setInfoTexto("info-paciente-telefono", paciente.telefono);
+  setInfoTexto("info-paciente-genero", paciente.genero);
+  setInfoTexto("info-paciente-edad", calcularEdadTexto(paciente.fn));
+  setInfoTexto("info-paciente-estado", paciente.estado_salud);
+  if (fnTextInfo) fnTextInfo.textContent = textoInfo(paciente.fn);
+  if (direccionTextInfo) {
+    direccionTextInfo.textContent = textoInfo(paciente.direccion);
+  }
+};
+
+//show info de un control del historial
+const infoHistorial = (id) => {
+  const historial = searchObectHistorial(id);
+  if (!historial) return;
+
+  setInfoTexto("historial-paciente", historial.nombre_paciente);
+  const cedulaHistorial = [historial.nacionalidad, historial.cedula]
+    .filter(Boolean)
+    .join("-");
+  setInfoTexto("historial-cedula", cedulaHistorial);
+  setInfoTexto("historial-fecha", formatearFechaHora(historial.fecha_control));
+  setInfoTexto("historial-regreso", formatearFechaHora(historial.fechaRegreso));
+  setInfoTexto("historial-severidad", historial.severidad);
+  setInfoTexto("historial-doctor", historial.doctor_nombre);
+  setInfoTexto("historial-diagnostico", historial.diagnostico);
+  setInfoTexto("historial-clinica", historial.historiaclinica);
+  setInfoTexto("historial-medicamentos", historial.medicamentosRecetados);
 };
 
 //read
@@ -141,10 +226,54 @@ const readPatients = async () => {
     ];
 
     const columsHistorial = [
-      { data: "cedula" },
+      {
+        data: "cedula",
+        render: function (data, type, row) {
+          if (type !== "display") return data;
+          return [row.nacionalidad, data].filter(Boolean).join("-") || "—";
+        },
+      },
       { data: "nombre_paciente" },
+      {
+        data: "fecha_control",
+        render: function (data, type) {
+          if (type !== "display") return data;
+          return formatearFechaHora(data);
+        },
+      },
       { data: "diagnostico" },
-      { data: "estado_salud" },
+      {
+        data: "severidad",
+        render: function (data, type) {
+          if (type !== "display") return data;
+          const severidad = String(data ?? "").toUpperCase();
+          if (!severidad) return "—";
+          const clase =
+            severidad === "GRAVE"
+              ? "bg-danger"
+              : severidad === "MODERADA"
+                ? "bg-warning text-dark"
+                : "bg-success";
+          return `<span class="badge ${clase}">${severidad}</span>`;
+        },
+      },
+      {
+        data: "doctor_nombre",
+        render: function (data, type) {
+          if (type !== "display") return data;
+          return data ? `Dr. ${data}` : "—";
+        },
+      },
+      {
+        data: null,
+        orderable: false,
+        render: function (data, type, row) {
+          return `<button type="button" class="btn btn-tabla btn-dt-tabla btnVerHistorial"
+            data-index="${row.id_control}" title="Ver detalle del historial">
+            Ver
+          </button>`;
+        },
+      },
     ];
 
     // Callback de eventos específicos para médicos
@@ -260,6 +389,15 @@ const readPatients = async () => {
           let id = btn.getAttribute("data-index");
           modalInfo.show();
           infoPatients(id);
+        });
+      });
+
+      //ver el detalle de un control del historial de salud
+      document.querySelectorAll(".btnVerHistorial").forEach((btn) => {
+        btn.addEventListener("click", function () {
+          if (!modalHistorial) return;
+          infoHistorial(this.getAttribute("data-index"));
+          modalHistorial.show();
         });
       });
 

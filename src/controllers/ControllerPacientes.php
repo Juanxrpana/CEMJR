@@ -70,7 +70,7 @@ function getHistorialSalud($parametro)
 {
 	$modelo = new ModeloPacientes();
 
-	$vistaActiva = 'historial';
+	$vistaActiva = 'pacientesHistorial';
 	require './src/vistas/vistaPacientes/pacientes.php';
 }
 
@@ -88,18 +88,18 @@ function getHistorialSaludAjax()
 	$buscar = isset($_GET['search']['value']) ? $_GET['search']['value'] : '';
 
 
-	//mapeada en el mismo orden que la tabla (para ordenar datatable)
-	$columnasMapeadas = ['id_paciente', 'cedula', 'nombre', 'apellido', 'telefono', 'direccion'];
+	//mapeada en el mismo orden que la tabla de historial (para ordenar datatable)
+	$columnasMapeadas = ['cedula', 'nombre_paciente', 'fecha_control', 'diagnostico', 'severidad', 'doctor_nombre', 'id_control'];
 
 	// capturo el índice de la columna cliqueada
 	$colIndex = isset($_GET['order'][0]['column']) ? (int)$_GET['order'][0]['column'] : 0;
 	// direccion (asc o desc)
 	$ordenDir = isset($_GET['order'][0]['dir']) && in_array(strtoupper($_GET['order'][0]['dir']), ['ASC', 'DESC']) ? strtoupper($_GET['order'][0]['dir']) : 'DESC';
 	//si ordena por el id por defecto
-	$ordenColumna = isset($columnasMapeadas[$colIndex]) ? $columnasMapeadas[$colIndex] : 'id_paciente';
+	$ordenColumna = isset($columnasMapeadas[$colIndex]) ? $columnasMapeadas[$colIndex] : 'id_control';
 
 	if (!preg_match('/^[a-zA-Z_]+$/', $ordenColumna)) {
-		$ordenColumna = 'id_paciente';
+		$ordenColumna = 'id_control';
 	}
 
 	$modelo = new ModeloPacientes();
@@ -130,7 +130,7 @@ function papeleraPaciente($parametro)
 {
 
 	$modelo  = new ModeloPacientes();
-	$vistaActiva = 'papelera';
+	$vistaActiva = 'pacientesPapelera';
 	$modelo  = new ModeloPacientes();
 
 	$pacientes = $modelo->indexPapelera();

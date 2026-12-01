@@ -290,3 +290,77 @@
            font-size: 0.75rem;
        }
    }
+/* ── Facturación: catálogo de servicios/insumos en cuadrícula ── */
+#div-modal-servicio,
+#div-modal-insumo {
+    display: grid !important;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1rem;
+    justify-content: initial;
+    align-items: stretch;
+}
+
+#div-modal-servicio > .card-servicio,
+#div-modal-insumo > [class*="col-"] {
+    width: 100% !important;
+    max-width: 100% !important;
+    flex: initial !important;
+    margin-bottom: 0 !important;
+}
+
+#div-modal-servicio .card-servicio,
+#div-modal-insumo .card-insumo {
+    width: 100% !important;
+}
+
+@media (max-width: 991.98px) {
+    #div-modal-servicio,
+    #div-modal-insumo {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 575.98px) {
+    #div-modal-servicio,
+    #div-modal-insumo {
+        grid-template-columns: 1fr;
+    }
+
+    #modal-pago .modal-footer,
+    #modal-validacion .modal-footer,
+    #modal-confirmacion .modal-footer,
+    #modal-cliente .modal-footer {
+        flex-wrap: wrap;
+    }
+
+    #modal-pago .modal-footer .btn,
+    #modal-validacion .modal-footer .btn,
+    #modal-confirmacion .modal-footer .btn,
+    #modal-cliente .modal-footer .btn {
+        width: 100%;
+        margin: 0.25rem 0;
+    }
+
+    .linea-pago .d-flex {
+        flex-wrap: wrap;
+        gap: 0.5rem;
+    }
+}
+
+/* Ayudas de monto rápido en el modal de validación */
+.linea-pago .btn-group {
+    flex-wrap: wrap;
+    gap: 0.25rem;
+}
+
+/* El mensaje de "sin resultados" ocupa toda la cuadrícula. */
+#div-modal-servicio > .div-result-none,
+#div-modal-insumo > .div-result-none {
+    grid-column: 1 / -1;
+}
+
+/* Botones de cantidad del carrito en modo oscuro. */
+[data-theme="dark"] .btn-cantidad {
+    background-color: var(--color-bg-card);
+    color: var(--color-text-card);
+}

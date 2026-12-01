@@ -60,6 +60,7 @@ function proveedoresAjax()
 
 function papelera($parametro)
 {
+	$vistaActiva = "proveedoresPapelera";
 	require_once './src/vistas/vistaProveedores/vistaProveedoresPapelera.php';
 }
 

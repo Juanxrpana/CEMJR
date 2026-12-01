@@ -16,6 +16,7 @@
 
     <input type="hidden" name="urlBase" id="urlBase" value="<?= $urlBase ?>">
     <input type="hidden" name="id_usuario" id="id_usuario_session" value="<?= $_SESSION['id_usuario'] ?>">
+    <input type="hidden" id="id_usuario_session_hash" value="<?= hashId((int)$_SESSION['id_usuario']) ?>">
 
 
 

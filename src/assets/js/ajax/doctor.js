@@ -67,6 +67,10 @@ const btnagregarDoctor = document.getElementById("btnagregarDoctor");
 const id_rol_global = document.getElementById("id_rol_global").value;
 const inputsEspecialidad = formEspecialidad.querySelectorAll(".campo-editar");
 const btnEspecialidades = document.getElementById("btnEspecialidades");
+const selectRolDoctor = document.getElementById("rol");
+const usuarioSesionHash =
+  document.getElementById("id_usuario_session_hash")?.value ?? "";
+let estadoEspecialidades = "ACT";
 
 const urlActual = window.location.href;
 console.log(urlActual);
@@ -82,7 +86,13 @@ const info = (id_personal) => {
     doctor.servicios.forEach((servicio) => {
       const etiqueta = document.createElement("span");
       etiqueta.className = "doctor-schedule-service";
-      etiqueta.textContent = servicio.nombre;
+      const detalle = [servicio.nombre];
+      if (servicio.tipo) detalle.push(servicio.tipo);
+      if (servicio.precio !== null && servicio.precio !== undefined) {
+        const precio = Number(servicio.precio);
+        if (!Number.isNaN(precio)) detalle.push(`$${precio.toFixed(2)}`);
+      }
+      etiqueta.textContent = detalle.join(" · ");
       pServicios.appendChild(etiqueta);
     });
   } else {
@@ -230,7 +240,8 @@ const readDoctor = async () => {
                                         : ""
                                     }"
                                        data-bs-toggle="modal" data-bs-target="#exampleModalagregarDocotor"
-                                        data-especialidad=${row.id_especialidad} data-index-usuario=${row.id_usuario} data-index="${row.id_personal}">
+                                        data-especialidad=${row.id_especialidad} data-index-usuario=${row.id_usuario} data-index="${row.id_personal}"
+                                        data-rol="${row.id_rol}" data-rol-nombre="${String(row.rol || "").replace(/"/g, "&quot;")}">
                                         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor"
                                             class="bi bi-pencil-fill" viewBox="0 0 16 16">
                                             <path
@@ -338,6 +349,26 @@ const readDoctor = async () => {
           inputs[4].value = tr.children[3].innerText;
           inputs[5].value = tr.children[4].innerText;
           inputs[6].value = btn.getAttribute("data-especialidad");
+
+          if (selectRolDoctor) {
+            const rolId = btn.getAttribute("data-rol") || "";
+            if (rolId) selectRolDoctor.value = rolId;
+
+            const rolNombre = (btn.getAttribute("data-rol-nombre") || "")
+              .trim()
+              .toLowerCase();
+            const esPropio =
+              String(btn.getAttribute("data-index-usuario")) ===
+              String(usuarioSesionHash);
+            const esSuperadmin = rolNombre === "superadmin";
+
+            selectRolDoctor.disabled = esPropio || esSuperadmin;
+            selectRolDoctor.title = esSuperadmin
+              ? "El rol Superadmin no se puede modificar."
+              : esPropio
+                ? "No puede modificar su propio rol."
+                : "";
+          }
 
           cedulaRegistrada.value = parseInt(tr.children[0].innerText.slice(2));
           id_doctor.value = btn.getAttribute("data-index-usuario");
@@ -628,10 +659,36 @@ const actualizarFiltroEspecialidades = async () => {
     paginaEspecialidades = Math.min(paginaEspecialidades, paginas - 1);
     renderizarBotonesEspecialidades();
     aplicarFiltroEspecialidad();
+    sincronizarSelectEspecialidades();
   } catch (error) {
     alertError("Error", error.message);
     console.error(error);
   }
+};
+
+/**
+ * Mantiene el select de especialidades del formulario de doctores en sincronía
+ * con las especialidades activas (por ejemplo, tras restablecer una de la
+ * papelera) sin necesidad de recargar la página.
+ */
+const sincronizarSelectEspecialidades = () => {
+  const select = formDoctor.querySelector('select[name="id_especialidad"]');
+  if (!select) return;
+
+  const valorActual = select.value;
+  const placeholder = select.querySelector('option[value=""]');
+  select.replaceChildren();
+  if (placeholder) select.appendChild(placeholder);
+
+  especialidadesFiltro.forEach((especialidad) => {
+    const opcion = document.createElement("option");
+    opcion.className = "option-select-background";
+    opcion.value = especialidad.id_especialidad;
+    opcion.textContent = especialidad.nombre;
+    select.appendChild(opcion);
+  });
+
+  if (valorActual) select.value = valorActual;
 };
 
 const renderizarBotonesEspecialidades = () => {
@@ -726,6 +783,16 @@ const readEspecialidad = async () => {
         data: null,
         orderable: false,
         render: function (data, type, row) {
+          if (row.estado === "DES") {
+            return `
+              <button class="btn btn-tabla mb-1 btn-dt-tabla btn-restablecer-epe" data-index="${row.id_especialidad}">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-arrow-counterclockwise" viewBox="0 0 16 16">
+                  <path fill-rule="evenodd" d="M8 3a5 5 0 1 1-4.546 2.914.5.5 0 0 0-.908-.417A6 6 0 1 0 8 2v1z" />
+                  <path d="M8 4.466V.534a.25.25 0 0 0-.41-.192L5.23 2.308a.25.25 0 0 0 0 .384l2.36 1.966A.25.25 0 0 0 8 4.466z" />
+                </svg>
+              </button>`;
+          }
+
           return `
            <button class="btn btn-tabla mb-1 btn-dt-tabla btn-eliminar-epe" data-index="${row.id_especialidad}" >
                     <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor"
@@ -740,15 +807,23 @@ const readEspecialidad = async () => {
     ];
 
     const asignarEventosEspecialidad = () => {
-      //llamar las funcion de eliminar
+      //eliminar (activas) y restablecer (papelera)
       document.querySelectorAll(".btn-eliminar-epe").forEach((btn) => {
         btn.addEventListener("click", function () {
-          const data = [
-            this.getAttribute("data-index"),
-            0,
-          ];
+          const data = [this.getAttribute("data-index"), 0];
           alertConfirm(
             "Esta seguro de eliminar la especialidad?",
+            deleteEspecialidad,
+            data,
+          );
+        });
+      });
+
+      document.querySelectorAll(".btn-restablecer-epe").forEach((btn) => {
+        btn.addEventListener("click", function () {
+          const data = [this.getAttribute("data-index"), 1];
+          alertConfirm(
+            "Esta seguro de restablecer la especialidad?",
             deleteEspecialidad,
             data,
           );
@@ -759,7 +834,7 @@ const readEspecialidad = async () => {
     // re-inicializa
     initDataTable(
       selector,
-      `${url}/selectEspcAjax`,
+      `${url}/selectEspcAjax?estado=${estadoEspecialidades}`,
       columsEspecialidades,
       (datosServer) => {
         console.log(datosServer);
@@ -863,7 +938,9 @@ const createEspecialidad = async (form) => {
       modalGestionarEspecialidad.show();
       readEspecialidad();
       await actualizarFiltroEspecialidades();
-    } else throw new Error(`${result.error}`);
+    } else {
+      alertError("Especialidad duplicada", result.error);
+    }
   } catch (error) {
     alertError("Error", error);
   }
@@ -905,10 +982,13 @@ const traerServicioAndDoctor = async () => {
       htmlDoc += `<option class="option-select-background" name="id_doctor" value="${res.id_personal}">Dr: ${res.nombre_d} ${res.apellido}</option>`;
     }
 
-    //servicio
+    //servicio: se asigna el servicio exacto, no la categoría
     for (const res of result[1]) {
-      console.log(res);
-      htmlSer += `<option class="option-select-background" name='id_categoria' value="${res.id_categoria}">${res.nombre}</option>`;
+      const precio = Number(res.precio);
+      const precioTexto = Number.isNaN(precio)
+        ? ""
+        : ` — $${precio.toFixed(2)}`;
+      htmlSer += `<option class="option-select-background" name='id_servicioMedico' value="${res.id_servicioMedico}">${res.categoria} — ${res.tipo}${precioTexto}</option>`;
     }
 
     selectDoctor.innerHTML = htmlDoc;
@@ -922,6 +1002,24 @@ traerServicioAndDoctor();
 readDoctor();
 
 btnEspecialidades.addEventListener("click", function () {
+  estadoEspecialidades = "ACT";
+  document
+    .querySelectorAll("#tabsEspecialidades [data-estado]")
+    .forEach((tab) => {
+      tab.classList.toggle("active", tab.dataset.estado === "ACT");
+    });
+  readEspecialidad();
+});
+
+const tabsEspecialidades = document.getElementById("tabsEspecialidades");
+tabsEspecialidades?.addEventListener("click", function (event) {
+  const boton = event.target.closest("[data-estado]");
+  if (!boton) return;
+
+  estadoEspecialidades = boton.dataset.estado === "DES" ? "DES" : "ACT";
+  tabsEspecialidades.querySelectorAll("[data-estado]").forEach((tab) => {
+    tab.classList.toggle("active", tab === boton);
+  });
   readEspecialidad();
 });
 
@@ -929,7 +1027,7 @@ openBtnModalEspecialidad.addEventListener("click", function () {
   //objetos con todos los parametros de la funcion
   const parametros = {
     labelModal: exampleModalEspecialidad,
-    textLabelModal: "Registrar Patologia",
+    textLabelModal: "Registrar Especialidad",
     form: formEspecialidad,
     modal: formEspecialidad.parentElement.parentElement.parentElement,
     btnModal: btnModalEspecialidad,
@@ -1089,6 +1187,11 @@ btnagregarDoctor.addEventListener("click", function () {
       ele.dispatchEvent(new Event("change", { bubbles: true }));
     }
   });
+  if (selectRolDoctor) {
+    selectRolDoctor.disabled = false;
+    selectRolDoctor.title = "";
+  }
+
   labelModal.innerText = "Registrar Doctor";
   btnModal.innerText = "Registrar";
   contenedorImgEditar.classList.add("d-none");

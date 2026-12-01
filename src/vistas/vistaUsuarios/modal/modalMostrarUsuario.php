@@ -111,6 +111,32 @@
                     </div>
 
 
+                    <label class="label-custom">Rol</label>
+                    <div class="campo-custom">
+                        <div class="input-custom">
+                            <span class="icono-izq">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="currentColor" class="bi bi-person-badge azul" viewBox="0 0 16 16">
+                                    <path d="M6.5 2a.5.5 0 0 0 0 1h3a.5.5 0 0 0 0-1h-3zM11 8a3 3 0 1 0-6 0 3 3 0 0 0 6 0z" />
+                                    <path d="M4.5 0A2.5 2.5 0 0 0 2 2.5v11A2.5 2.5 0 0 0 4.5 16h7a2.5 2.5 0 0 0 2.5-2.5v-11A2.5 2.5 0 0 0 11.5 0h-7zM3 2.5A1.5 1.5 0 0 1 4.5 1h7A1.5 1.5 0 0 1 13 2.5v11a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 3 13.5v-11z" />
+                                </svg>
+                            </span>
+                            <select class="form-control txt-custom select-custom inputs" name="id_rol" id="rolEditarUsuario" required>
+                                <?php foreach ($datosRoles as $rol): ?>
+                                    <option value="<?= $rol['id_rol'] ?>"><?= $rol['nombre'] ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                            <span class="icono-der">
+                                <svg class="check d-none" width="22" height="22" fill="currentColor" viewBox="0 0 16 16">
+                                    <path d="M12.736 3.97a.733.733 0 0 1 1.047 0c.286.289.29.756.01 1.05L7.88 12.01a.733.733 0 0 1-1.065.02L3.217 8.384a.757.757 0 0 1 0-1.06.733.733 0 0 1 1.047 0l3.052 3.093 5.4-6.425a.247.247 0 0 1 .02-.022Z" />
+                                </svg>
+                                <svg class="error d-none" width="22" height="22" fill="currentColor" viewBox="0 0 16 16">
+                                    <path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708z" />
+                                </svg>
+                            </span>
+                        </div>
+                        <p class="error-msg d-none"></p>
+                    </div>
+
                     <input type="hidden" id="usuarioRegistrado" name="usuarioRegistrado">
                     <input type="hidden" id="id_usuario" name="id_usuario">
                     <input type="hidden" name="id_usuario_bitacora" value="<?= $_SESSION['id_usuario'] ?>">

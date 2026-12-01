@@ -221,6 +221,13 @@
           <div class="modal-body">
             <form id="modalInfo">
 
+              <div class="row g-2 mb-3">
+                <div class="col-12 col-sm-6"><strong>Cédula:</strong> <span class="parrafo" id="info-paciente-cedula"></span></div>
+                <div class="col-12 col-sm-6"><strong>Nombre:</strong> <span class="parrafo" id="info-paciente-nombre"></span></div>
+                <div class="col-12 col-sm-6"><strong>Apellido:</strong> <span class="parrafo" id="info-paciente-apellido"></span></div>
+                <div class="col-12 col-sm-6"><strong>Teléfono:</strong> <span class="parrafo" id="info-paciente-telefono"></span></div>
+                <div class="col-12 col-sm-6"><strong>Género:</strong> <span class="parrafo" id="info-paciente-genero"></span></div>
+              </div>
 
               <br>
 
@@ -233,6 +240,10 @@
                   Fecha de Nacimiento:
                   <span class="parrafo ms-4 h6" id="fn-text"></span>
 
+                </h6>
+                <h6 class="fw-bold mb-2">
+                  Edad:
+                  <span class="parrafo ms-4 h6" id="info-paciente-edad"></span>
                 </h6>
 
               </div>
@@ -250,6 +261,13 @@
 
                 </h6>
 
+              </div>
+
+              <div class="info-group mb-3">
+                <h6 class="fw-bold mb-2">
+                  Estado de salud:
+                  <span class="parrafo ms-4 h6" id="info-paciente-estado"></span>
+                </h6>
               </div>
 
 

@@ -1,4 +1,5 @@
 <?php require_once './src/vistas/head/head.php'; ?>
+<link rel="stylesheet" href="<?= $urlBase ?>../src/assets/cssVista/styleAdicional.css">
 
 <?php
 // Salida escapada: los datos del paciente/doctor vienen de la base y no deben
@@ -178,8 +179,8 @@ if (!empty($hostalizacionFacturar)) {
                 <div class="d-flex justify-content-between align-items-center mt-5">
 
                     <div class="d-flex" id="cajaVaciarTotalSiguiente">
-                        <button type="button" class="ico btn btn-agregarConsulta ms-3 me-4 " id="vaciarTabla">VACIAR</button>
-                        <button type="button" id="btnSiguiente" class="ico btn btn-agregarConsulta " data-bs-toggle="modal"
+                        <button type="button" class="ico btn btn-outline-secondary ms-3 me-4 " id="vaciarTabla">VACIAR</button>
+                        <button type="button" id="btnSiguiente" class="ico btn btn-modals " data-bs-toggle="modal"
                             data-bs-target="#modal-cliente">SIGUIENTE</button>
                     </div>
 

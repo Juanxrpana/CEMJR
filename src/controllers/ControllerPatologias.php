@@ -57,7 +57,7 @@ $modelo = new ModeloPatologia();
 
 function papeleraPatologias($parametro)
 {
-	$vistaActiva = "papelera";
+	$vistaActiva = "patologiasPapelera";
 	$ayuda = "btnayudaPatologia";
 	require_once './src/vistas/vistaPatologia/patologia.php';
 }

@@ -2,6 +2,7 @@ import {
   executePetition,
   alertConfirm,
   alertError,
+  alertInfo,
   alertSuccess,
 } from "./generic/funtionGeneric.js";
 import Paginator from "./generic/Paginator.js";
@@ -205,6 +206,9 @@ addEventListener("DOMContentLoaded", async function () {
   const pacienteClienteCheck = document.querySelector(".paciente-cliente-check");
   const cajaBuscadorCliente = byId("caja-buscar-cliente");
   const formBuscadorOtroCliente = byId("form-buscador-otro-cliente");
+  const tabsModoFactura = byId("tabsModoFactura");
+  const estadoVacioFactura = byId("estadoVacioFactura");
+  const btnAddClienteFactura = byId("btnAddClienteFactura");
   // Nombre del paciente/cliente en la pantalla principal.
   const dataCliente = byId("data-cliente");
   // Nombre del cliente cuando la factura es a nombre de otra persona. Tiene su
@@ -219,6 +223,10 @@ addEventListener("DOMContentLoaded", async function () {
   let esMenorPaciente = false;
   let clienteSeleccionado = false;
   let clienteEsAdulto = false;
+  // Persona que origina la factura: "paciente" o "cliente". En modo cliente
+  // no se exige paciente ni se aplican reglas de menor/representante.
+  let modoFacturacion = "paciente";
+  let personaSeleccionada = null;
 
   //botones de acciones en la factura
   const btnAddPac = byId("btnAddPac");
@@ -268,7 +276,7 @@ addEventListener("DOMContentLoaded", async function () {
   const crearPaginadores = () => {
     paginadorServicios = new Paginator(
       [],
-      1,
+      4,
       "div-modal-servicio",
       "paginationSer",
       "searchInputSer",
@@ -279,7 +287,7 @@ addEventListener("DOMContentLoaded", async function () {
 
     paginadorInsumos = new Paginator(
       [],
-      1,
+      4,
       "div-modal-insumo",
       "pagination",
       "searchInput",
@@ -288,15 +296,60 @@ addEventListener("DOMContentLoaded", async function () {
       (id) => addInsumoTable(id),
     );
   };
-  /** Muestra u oculta los botones de servicio/insumo según haya un paciente válido. */
+  /** Habilita o deshabilita los botones de servicio/insumo según haya persona. */
   const setAccionesVisibles = (visibles) => {
-    const clase = visibles ? "d-none" : "c";
+    // El gating de botones solo aplica a la factura directa (con tabs). En
+    // cita/hospitalización los botones ya están habilitados por la vista.
+    if (!tabsModoFactura) return;
+
     [btnServicio, btnInsumos].forEach((b) => {
       if (!b) return;
-      b.classList.toggle("d-none", !visibles);
-      b.classList.toggle("c", visibles);
+      b.disabled = !visibles;
+      b.classList.toggle("disabled", !visibles);
     });
-    void clase;
+    actualizarEstadoVacio();
+  };
+
+  /** Muestra el estado vacío mientras no haya persona ni conceptos cargados. */
+  const actualizarEstadoVacio = () => {
+    if (!estadoVacioFactura) return;
+    const hayContenido = Boolean(personaSeleccionada) || data.length > 0 || dataInsumo.length > 0;
+    estadoVacioFactura.classList.toggle("d-none", hayContenido);
+  };
+
+  /** Cambia entre facturación de paciente y venta directa a cliente. */
+  const setModoFacturacion = (modo) => {
+    modoFacturacion = modo === "cliente" ? "cliente" : "paciente";
+
+    tabsModoFactura?.querySelectorAll("[data-modo]").forEach((boton) => {
+      boton.classList.toggle("active", boton.dataset.modo === modoFacturacion);
+    });
+
+    if (inputCedulaPaciente) {
+      inputCedulaPaciente.value = "";
+      inputCedulaPaciente.placeholder =
+        modoFacturacion === "cliente"
+          ? "Cédula del cliente (7-8 dígitos)"
+          : "Cédula del paciente (7-8 dígitos)";
+    }
+
+    limpiarFactura();
+    dataCliente.innerText = "";
+    personaSeleccionada = null;
+    esMenorPaciente = false;
+    clienteSeleccionado = false;
+    clienteEsAdulto = false;
+    if (pacienteClienteCheck) pacienteClienteCheck.checked = false;
+    cajaBuscadorCliente?.classList.add("d-none");
+    if (dataClienteModal) dataClienteModal.innerText = "";
+    mostrarAvisoMenor("");
+    mostrarPayerConfirmacion("");
+    if (inputPaciente) inputPaciente.value = 0;
+    if (inputCliente) inputCliente.value = "";
+    if (btnAddPac) btnAddPac.classList.add("d-none");
+    if (btnAddClienteFactura) btnAddClienteFactura.classList.add("d-none");
+    setAccionesVisibles(false);
+    actualizarBotonCliente();
   };
 
   /**
@@ -357,13 +410,28 @@ addEventListener("DOMContentLoaded", async function () {
    * - menor: obligatoriamente a nombre de un cliente adulto (representante).
    */
   const actualizarBotonCliente = () => {
+    if (modoFacturacion === "cliente") {
+      const puedeContinuar = Boolean(
+        personaSeleccionada === "cliente" && inputCliente?.value,
+      );
+      if (botonPC) {
+        botonPC.classList.remove("d-none");
+        botonPC.disabled = !puedeContinuar;
+      }
+      mostrarAvisoMenor("");
+      return;
+    }
+
     const switchOn = Boolean(pacienteClienteCheck?.checked);
     const clienteValido = clienteSeleccionado && clienteEsAdulto;
     const puedeContinuar = esMenorPaciente
       ? switchOn && clienteValido
       : !switchOn || clienteValido;
 
-    botonPC?.classList.toggle("d-none", !puedeContinuar);
+    if (botonPC) {
+      botonPC.classList.remove("d-none");
+      botonPC.disabled = !puedeContinuar;
+    }
 
     if (esMenorPaciente && !clienteValido) {
       mostrarAvisoMenor(
@@ -445,7 +513,25 @@ addEventListener("DOMContentLoaded", async function () {
           `CLIENTE: ${res.nombre} ${res.apellido} | C.I: ${cedula} | ` +
           `Tel: ${res.telefono ?? ""} | ${res.direccion ?? ""} | Edad: ${textoEdad(edad)}`;
 
-        // Se muestra dentro del modal de "otra persona", no en la pantalla principal.
+        // Venta directa a cliente: no se exige paciente ni regla de menor.
+        if (modoFacturacion === "cliente") {
+          limpiarFactura();
+          dataCliente.innerText = datosCliente;
+          if (inputCliente) inputCliente.value = res.id_cliente;
+          if (inputPaciente) inputPaciente.value = 0;
+          personaSeleccionada = "cliente";
+          clienteSeleccionado = true;
+          clienteEsAdulto = true;
+          esMenorPaciente = false;
+          divClienteNoEncontrado?.classList.add("d-none");
+          btnAddClienteFactura?.classList.add("d-none");
+          mostrarPayerConfirmacion(`Factura a nombre de: ${datosCliente.replace("CLIENTE: ", "")}`);
+          setAccionesVisibles(true);
+          actualizarBotonCliente();
+          return;
+        }
+
+        // Modo paciente: el cliente seleccionado es el pagador/representante.
         if (dataClienteModal) {
           dataClienteModal.innerText = clienteAdulto
             ? datosCliente
@@ -460,6 +546,7 @@ addEventListener("DOMContentLoaded", async function () {
           mostrarPayerConfirmacion(`Factura a nombre de: ${datosCliente.replace("CLIENTE: ", "")}`);
           divClienteNoEncontrado?.classList.add("d-none");
           btnAddCli?.classList.add("d-none");
+          btnAddClienteFactura?.classList.add("d-none");
         } else {
           if (inputCliente) inputCliente.value = "";
           mostrarPayerConfirmacion("");
@@ -473,6 +560,21 @@ addEventListener("DOMContentLoaded", async function () {
 
         actualizarBotonCliente();
       } else {
+        if (modoFacturacion === "cliente") {
+          dataCliente.innerText = "El cliente no fue encontrado, regístrelo por favor.";
+          if (inputCliente) inputCliente.value = "";
+          if (inputPaciente) inputPaciente.value = 0;
+          personaSeleccionada = null;
+          clienteSeleccionado = false;
+          clienteEsAdulto = false;
+          divClienteNoEncontrado?.classList.remove("d-none");
+          btnAddClienteFactura?.classList.remove("d-none");
+          mostrarPayerConfirmacion("");
+          setAccionesVisibles(false);
+          actualizarBotonCliente();
+          return;
+        }
+
         if (dataClienteModal) dataClienteModal.innerText = "";
         if (inputCliente) inputCliente.value = "";
         clienteSeleccionado = false;
@@ -480,6 +582,7 @@ addEventListener("DOMContentLoaded", async function () {
         mostrarPayerConfirmacion("");
         divClienteNoEncontrado?.classList.remove("d-none");
         btnAddCli?.classList.remove("d-none");
+        btnAddClienteFactura?.classList.add("d-none");
         actualizarBotonCliente();
       }
     } catch (error) {
@@ -507,12 +610,14 @@ addEventListener("DOMContentLoaded", async function () {
         const edad = calcularEdad(res.fn);
 
         limpiarFactura();
+        personaSeleccionada = "paciente";
         dataCliente.innerText = `PACIENTE: ${res.nombre} ${res.apellido} Edad: ${textoEdad(edad)}`;
         if (inputPaciente) inputPaciente.value = res.id_paciente;
         if (inputCliente) inputCliente.value = "";
 
         divClienteNoEncontrado?.classList.add("d-none");
         btnAddPac?.classList.add("d-none"); // ya existe, no hace falta registrarlo
+        btnAddClienteFactura?.classList.add("d-none");
 
         setAccionesVisibles(true);
         aplicarReglaPaciente(edad);
@@ -527,14 +632,16 @@ addEventListener("DOMContentLoaded", async function () {
         if (inputCliente) inputCliente.value = "";
         if (inputPaciente) inputPaciente.value = 0;
         if (inputIdCita) inputIdCita.value = "";
+        personaSeleccionada = null;
         esMenorPaciente = false;
         clienteSeleccionado = false;
         clienteEsAdulto = false;
         mostrarAvisoMenor("");
-        botonPC?.classList.add("d-none");
+        if (botonPC) botonPC.disabled = true;
 
         divClienteNoEncontrado?.classList.remove("d-none");
         btnAddPac?.classList.remove("d-none");
+        btnAddClienteFactura?.classList.add("d-none");
         setAccionesVisibles(false);
       }
     } catch (error) {
@@ -596,7 +703,10 @@ addEventListener("DOMContentLoaded", async function () {
 
         if (cedulaGuardada) {
 
-          const buscador = byId("form-buscador-otro-cliente");
+          const buscador =
+            modoFacturacion === "cliente"
+              ? byId("form-buscador-factura")
+              : byId("form-buscador-otro-cliente");
           if (buscador) {
             const input = buscador.querySelector('[name="cedula"]');
             if (input) {
@@ -621,6 +731,7 @@ addEventListener("DOMContentLoaded", async function () {
   const limpiarFactura = ({ conservarInsumos = false } = {}) => {
     data = [];
     if (!conservarInsumos) dataInsumo = [];
+    personaSeleccionada = null;
     if (inputIdCita) inputIdCita.value = "";
     if (inputHospitalizacion) inputHospitalizacion.value = "";
     if (inputCliente) inputCliente.value = "";
@@ -628,6 +739,7 @@ addEventListener("DOMContentLoaded", async function () {
     if (inputTotalCita) inputTotalCita.value = "0";
     if (tabla) tabla.innerHTML = "";
     if (tbodyInsumos) tbodyInsumos.innerHTML = "";
+    setAccionesVisibles(false);
     ocultarBotones();
     calcularTotal();
     mostrarConfirmacion();
@@ -655,6 +767,7 @@ addEventListener("DOMContentLoaded", async function () {
         // 1. Limpiar la factura anterior: buscar un segundo paciente arrastraba
         //    los insumos y el id_cita del primero (datos cruzados entre pacientes).
         limpiarFactura();
+        personaSeleccionada = "paciente";
 
         // 2. Actualizar datos del paciente
         const edad = calcularEdad(cita.fecha_de_nacimiento);
@@ -668,6 +781,7 @@ addEventListener("DOMContentLoaded", async function () {
 
         divClienteNoEncontrado?.classList.add("d-none");
         btnAddPac?.classList.add("d-none");
+        btnAddClienteFactura?.classList.add("d-none");
 
         // 3. Agregar el servicio de la cita
         insertarServicio(
@@ -720,6 +834,8 @@ addEventListener("DOMContentLoaded", async function () {
 
       // 2. Limpiar datos previos (incluye cliente y base anteriores)
       limpiarFactura();
+      personaSeleccionada = "paciente";
+      btnAddClienteFactura?.classList.add("d-none");
 
       // 3. Restaurar los datos de la hospitalización que limpiarFactura borró
       if (inputHospitalizacion) inputHospitalizacion.value = hospit.id_hospitalizacion;
@@ -1053,9 +1169,24 @@ addEventListener("DOMContentLoaded", async function () {
       btnVaciarTabla.classList.add("d-none");
       btnSiguiente.classList.add("d-none");
     }
+    actualizarEstadoVacio();
   }
 
-  btnSiguiente.addEventListener("click", () => {
+  btnSiguiente?.addEventListener("click", (e) => {
+    // Venta directa a cliente: se salta el modal de "verificar pagador".
+    if (modoFacturacion === "cliente") {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!inputCliente?.value || personaSeleccionada !== "cliente") {
+        alertError("Error", "Seleccione un cliente antes de continuar.");
+        return;
+      }
+      actualizarSeleccionPago();
+      refrescarResumenesPago();
+      abrirModalSecuencial(MODAL_PAGO);
+      return;
+    }
+
     actualizarBotonCliente();
   });
 
@@ -1118,7 +1249,7 @@ addEventListener("DOMContentLoaded", async function () {
     }
     // Total del modal de confirmación: USD resaltado + Bs atenuado.
     if (totalDeConfirmacion) {
-      totalDeConfirmacion.innerHTML = montoDualHTML(totalBS, TIPO_CAMBIO);
+      totalDeConfirmacion.innerHTML = montoDualHTML(totalBS, TIPO_CAMBIO, "BS");
     }
     if (inputTotalDeConfirmacion) inputTotalDeConfirmacion.value = totalBS.toFixed(2);
 
@@ -1147,7 +1278,7 @@ addEventListener("DOMContentLoaded", async function () {
           <td class="border-top"><div class="fw-bolder">DOCTOR:</div> ${element.doctor}</td>
           <td class="border-top">
             <div class="fw-bolder">PRECIO:</div>
-            <p class="mb-1">${montoDualHTML(montoBS, TIPO_CAMBIO)}</p>
+            <p class="mb-1">${montoDualHTML(montoBS, TIPO_CAMBIO, "BS")}</p>
           </td>
           <td class="border-top"></td>
 
@@ -1193,11 +1324,11 @@ addEventListener("DOMContentLoaded", async function () {
           <td class="border-top nombre"><div class="fw-bolder">Medida:</div> ${element.medida}</td>
           <td class="border-top"><div class="fw-bolder">CANTIDAD:</div> ${cantidad}</td>
           <td class="border-top"><div class="fw-bolder">PRECIO:</div>
-          ${montoDualHTML(precioBaseBs, TIPO_CAMBIO)}</td>
-          <td class="border-top"><div class="fw-bolder">IVA:</div>${montoDualHTML(ivaBs, TIPO_CAMBIO)}</td>
+          ${montoDualHTML(precioBaseBs, TIPO_CAMBIO, "BS")}</td>
+          <td class="border-top"><div class="fw-bolder">IVA:</div>${montoDualHTML(ivaBs, TIPO_CAMBIO, "BS")}</td>
           <td class="border-top">
             <div class="fw-bolder">SUB-TOTAL:</div>
-            <p class="mb-1">${montoDualHTML(subtotalBs, TIPO_CAMBIO)}</p>
+            <p class="mb-1">${montoDualHTML(subtotalBs, TIPO_CAMBIO, "BS")}</p>
           </td>
           <td class="border-top"></td>
 
@@ -1323,7 +1454,7 @@ addEventListener("DOMContentLoaded", async function () {
    * Bloque estándar de doble moneda de la guía:
    * `$ 50.00` resaltado + `Bs. 44.311,50` atenuado.
    */
-  const dual = (cent, principal = "USD") =>
+  const dual = (cent, principal = "BS") =>
     montoDualHTML(deCentimos(Math.round(num(cent))), TIPO_CAMBIO, principal);
 
   /** Texto para los avisos: no admite HTML, así que va en una sola línea. */
@@ -1436,6 +1567,14 @@ addEventListener("DOMContentLoaded", async function () {
     aviso.classList.toggle("d-none", !texto);
   };
 
+  /** Muestra el aviso de vuelto en el modal indicado. */
+  const mostrarAvisoVuelto = (id, texto) => {
+    const aviso = byId(id);
+    if (!aviso) return;
+    aviso.innerText = texto;
+    aviso.classList.toggle("d-none", !texto);
+  };
+
   /** Sincroniza el estado, el aviso y el botón "Siguiente" del modal de pago. */
   const actualizarSeleccionPago = () => {
     let seleccion = leerMetodosSeleccionados();
@@ -1463,7 +1602,8 @@ addEventListener("DOMContentLoaded", async function () {
     }
 
     metodosPago = seleccion;
-    btnTipoDePago.classList.toggle("d-none", metodosPago.length === 0);
+    btnTipoDePago.classList.remove("d-none");
+    btnTipoDePago.disabled = metodosPago.length === 0;
   };
 
   const mostrarTiposDePago = async () => {
@@ -1625,7 +1765,7 @@ addEventListener("DOMContentLoaded", async function () {
     if (estado.vuelto > 0) {
       const { resto } = netearPagos(estado.vuelto);
       if (resto > 0) {
-        return `El vuelto de ${textoDual(estado.vuelto)} no puede entregarse con los métodos elegidos. Ajuste los montos o reduzca el efectivo/divisas.`;
+        return `Recibió ${textoDual(estado.pagado)} y el total es ${textoDual(estado.total)}. El vuelto de ${textoDual(estado.vuelto)} no puede entregarse con los métodos elegidos; este método no permite vuelto. Ajuste el monto.`;
       }
     }
 
@@ -1646,8 +1786,30 @@ addEventListener("DOMContentLoaded", async function () {
 
     const alerta = byId("alertaValidacion");
     if (alerta) {
-      alerta.innerText = problema ?? "";
-      alerta.classList.toggle("d-none", problema === null);
+      const estado = calcularEstadoPago();
+      alerta.classList.remove(
+        "alert-primary",
+        "alert-danger",
+        "alert-warning",
+        "alert-success",
+      );
+
+      if (problema) {
+        alerta.innerText = problema;
+        alerta.classList.remove("d-none");
+        // Falta dinero (rojo), exceso o referencia pendiente (ámbar).
+        alerta.classList.add(
+          estado.falta > 0 ? "alert-danger" : "alert-warning",
+        );
+      } else if (estado.vuelto > 0) {
+        alerta.innerText = `Pago completo con vuelto de ${textoDual(estado.vuelto)}. Puede continuar.`;
+        alerta.classList.remove("d-none");
+        alerta.classList.add("alert-warning");
+      } else {
+        alerta.innerText = "Pago exacto. Puede continuar.";
+        alerta.classList.remove("d-none");
+        alerta.classList.add("alert-success");
+      }
     }
 
     if (divReferencia && !divReferencia.classList.contains("d-none")) {
@@ -1681,6 +1843,11 @@ addEventListener("DOMContentLoaded", async function () {
             <p class="error-msg d-none p-error-validaciones"></p>
           </div>
           <p class="equivalente-moneda small  mb-0" data-index="${index}"></p>
+          <div class="btn-group btn-group-sm mt-2" role="group" aria-label="Montos rápidos">
+            <button type="button" class="btn btn-outline-secondary btn-monto-rapido" data-accion="restante" data-index="${index}">Restante</button>
+            <button type="button" class="btn btn-outline-secondary btn-monto-rapido" data-accion="mitad" data-index="${index}">Mitad</button>
+            <button type="button" class="btn btn-outline-secondary btn-monto-rapido" data-accion="total" data-index="${index}">Total</button>
+          </div>
         </div>`;
       })
       .join("");
@@ -1739,6 +1906,41 @@ addEventListener("DOMContentLoaded", async function () {
           input.focus();
         }
 
+        refrescarResumenesPago();
+      });
+    });
+
+    // Atajos de monto: cubrir el total sin escribir decimales.
+    divInputValidation.querySelectorAll(".btn-monto-rapido").forEach((boton) => {
+      boton.addEventListener("click", () => {
+        const index = Number(boton.dataset.index);
+        const linea = lineasPago[index];
+        if (!linea) return;
+
+        const total = totalFacturaCent();
+        const accion = boton.dataset.accion;
+        let montoCent = 0;
+
+        if (accion === "total") {
+          montoCent = total;
+        } else if (accion === "mitad") {
+          montoCent = Math.round(total / 2);
+        } else {
+          const pagadoOtros = lineasPago.reduce((acc, actual, i) => {
+            if (i === index) return acc;
+            const monto = Number.isFinite(actual.montoCent)
+              ? Math.max(0, actual.montoCent)
+              : 0;
+            return acc + monto;
+          }, 0);
+          montoCent = Math.max(0, total - pagadoOtros);
+        }
+
+        linea.montoCent = montoCent;
+        const input = divInputValidation.querySelector(
+          `.input-modal-monto[data-index="${index}"]`,
+        );
+        if (input) input.value = formatearMontoLinea(linea);
         refrescarResumenesPago();
       });
     });
@@ -1842,6 +2044,13 @@ addEventListener("DOMContentLoaded", async function () {
       pendiente: 0,
     });
 
+    const textoVuelto =
+      estado.vuelto > 0 && resto === 0
+        ? `Vuelto: ${textoDual(estado.vuelto)}. Entregue el vuelto al cliente.`
+        : "";
+    mostrarAvisoVuelto("avisoVueltoConfirmacion", textoVuelto);
+    if (textoVuelto) alertInfo("Vuelto", textoVuelto);
+
     return true;
   };
 
@@ -1857,8 +2066,11 @@ addEventListener("DOMContentLoaded", async function () {
     ];
 
     pares.forEach(([nombre, cent]) => {
-      setTexto(`${prefijo}${nombre}USD`, enUsd(cent) || enBs(cent));
-      setTexto(`${prefijo}${nombre}`, enUsd(cent) ? enBs(cent) : "");
+      // El importe principal se muestra en Bs; el USD queda como referencia
+      // entre paréntesis. Los ids conservan el nombre histórico.
+      const usd = enUsd(cent);
+      setTexto(`${prefijo}${nombre}USD`, enBs(cent));
+      setTexto(`${prefijo}${nombre}`, usd ? `(${usd})` : "");
     });
 
     // El pendiente y el vuelto no pueden estar resaltados a la vez: si falta
@@ -1872,21 +2084,33 @@ addEventListener("DOMContentLoaded", async function () {
     const estado = calcularEstadoPago();
     const hayTasa = TIPO_CAMBIO > 0;
     const totalUsd = enUsd(estado.total);
+    const totalUsdTexto = totalUsd ? `(${totalUsd})` : "";
 
-    setTexto("resumenTotalPagoUSD", totalUsd || enBs(estado.total));
-    setTexto("resumenTotalPagoBS", totalUsd ? enBs(estado.total) : "");
+    // El importe principal (Bs) va en el elemento grande; el USD queda como
+    // referencia secundaria entre paréntesis. Los ids conservan el nombre
+    // histórico.
+    setTexto("resumenTotalPagoUSD", enBs(estado.total));
+    setTexto("resumenTotalPagoBS", totalUsdTexto);
     setTexto(
       "resumenTasaPago",
       hayTasa ? `1 USD = ${formatBS(TIPO_CAMBIO)}` : "sin tasa de cambio",
     );
 
-    setTexto("validacionTotalUSD", totalUsd || enBs(estado.total));
-    setTexto("validacionTotalBS", totalUsd ? enBs(estado.total) : "");
+    setTexto("validacionTotalUSD", enBs(estado.total));
+    setTexto("validacionTotalBS", totalUsdTexto);
     ponerMetricas("validacion", {
       pagado: estado.pagado,
       vuelto: estado.vuelto,
       pendiente: estado.falta,
     });
+
+    const vueltoNeto = estado.vuelto > 0 ? netearPagos(estado.vuelto) : { resto: 0 };
+    mostrarAvisoVuelto(
+      "avisoVueltoValidacion",
+      estado.vuelto > 0 && vueltoNeto.resto === 0
+        ? `Vuelto: ${textoDual(estado.vuelto)}. Entregue el vuelto al cliente.`
+        : "",
+    );
 
     const oculto = byId("input-validacion-pago");
     if (oculto) oculto.value = deCentimos(estado.total).toFixed(2);
@@ -1986,7 +2210,7 @@ addEventListener("DOMContentLoaded", async function () {
         <div class="fw-bolder">S/E:</div>${element.servicio}</td>
         <td><input type="hidden" name="doctores[]" value="${element.id_doctor ?? ""}"><div class="fw-bolder">DOCTOR:</div> ${element.doctor}</td>
         <td class="text-end"><input type="hidden" name="precioServicio[]" value="${precioDivisa.toFixed(2)}">
-        <div class="fw-bolder">PRECIO:</div>${montoDualHTML(montoBS, TIPO_CAMBIO)}</td>
+        <div class="fw-bolder">PRECIO:</div>${montoDualHTML(montoBS, TIPO_CAMBIO, "BS")}</td>
         </tr>`;
     });
 
@@ -2010,11 +2234,11 @@ addEventListener("DOMContentLoaded", async function () {
           <input type="hidden" name="cantidad[]" value="${cantidad}">
           <input type="hidden" name="precioInsumo[]" value="${precioUnitarioFinal.toFixed(2)}">
           <div class="fw-bolder">INSUMO:</div>${element.nombre}
-          <div class=" small">${element.medida} · ${cantidad} × ${montoDualHTML(precioBaseBs, TIPO_CAMBIO)}</div>
+          <div class=" small">${element.medida} · ${cantidad} × ${montoDualHTML(precioBaseBs, TIPO_CAMBIO, "BS")}</div>
         </td>
         <td><input type="hidden" name="aplicaIVA[]" value="${aplicaIVA ? 1 : 0}">
-          <div class="fw-bolder">IVA:</div>${montoDualHTML(ivaBS, TIPO_CAMBIO)}</td>
-        <td class="text-end"><div class="fw-bolder">SUB-TOTAL:</div>${montoDualHTML(subtotalBS, TIPO_CAMBIO)}</td>
+          <div class="fw-bolder">IVA:</div>${montoDualHTML(ivaBS, TIPO_CAMBIO, "BS")}</td>
+        <td class="text-end"><div class="fw-bolder">SUB-TOTAL:</div>${montoDualHTML(subtotalBS, TIPO_CAMBIO, "BS")}</td>
         </tr>`;
     });
 
@@ -2042,8 +2266,19 @@ addEventListener("DOMContentLoaded", async function () {
   const evitarSubmit = (form) =>
     form?.addEventListener("submit", (e) => e.preventDefault());
 
+  // Selector Paciente / Cliente (facturación directa a cliente).
+  tabsModoFactura?.addEventListener("click", (event) => {
+    const boton = event.target.closest("[data-modo]");
+    if (!boton) return;
+    // Volver a pulsar la pestaña activa no debe borrar la factura en curso.
+    if (boton.dataset.modo === modoFacturacion) return;
+    setModoFacturacion(boton.dataset.modo);
+  });
+
   //llamar la funcion de buscar el paciente
   pacienteClienteCheck?.addEventListener("change", function () {
+    if (modoFacturacion === "cliente") return;
+
     if (esMenorPaciente && !this.checked) {
       this.checked = true;
       alertError(
@@ -2147,6 +2382,16 @@ addEventListener("DOMContentLoaded", async function () {
       e.preventDefault();
 
       const cedula = (inputCedulaPaciente?.value ?? "").trim().toUpperCase();
+
+      if (modoFacturacion === "cliente") {
+        if (!/^[1-9][0-9]{6,7}$/.test(cedula)) {
+          alertError("Error", "Ingrese una cédula válida de 7 u 8 dígitos del cliente.");
+          return;
+        }
+        buscarCliente(formularioPaciente);
+        return;
+      }
+
       if (!/^[1-9][0-9]{6,7}(-R[0-9]{1,2})?$/.test(cedula)) {
         alertError(
           "Error",
@@ -2250,4 +2495,10 @@ addEventListener("DOMContentLoaded", async function () {
   renderizarInsumos();
   calcularTotal();
   mostrarConfirmacion();
+
+  // En la factura directa se arranca en modo paciente, con los botones de
+  // servicio/insumo visibles pero deshabilitados hasta elegir una persona.
+  if (tabsModoFactura) {
+    setModoFacturacion("paciente");
+  }
 });

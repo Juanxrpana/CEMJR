@@ -61,7 +61,7 @@
                                 <path d="M1 0a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h4.083c.058-.344.145-.678.258-1H3a2 2 0 0 0-2-2V3a2 2 0 0 0 2-2h10a2 2 0 0 0 2 2v3.528c.38.34.717.728 1 1.154V1a1 1 0 0 0-1-1H1z" />
                                 <path d="M9.998 5.083 10 5a2 2 0 1 0-3.132 1.65 5.982 5.982 0 0 1 3.13-1.567z" />
                             </svg>
-                            Precio Bolívares:
+                            Precio Bolívares (ref.):
                             <span class="parrafo ms-4 h6"></span>
 
                         </h6>
@@ -76,7 +76,7 @@
                                 <path d="M1 0a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h4.083c.058-.344.145-.678.258-1H3a2 2 0 0 0-2-2V3a2 2 0 0 0 2-2h10a2 2 0 0 0 2 2v3.528c.38.34.717.728 1 1.154V1a1 1 0 0 0-1-1H1z" />
                                 <path d="M9.998 5.083 10 5a2 2 0 1 0-3.132 1.65 5.982 5.982 0 0 1 3.13-1.567z" />
                             </svg>
-                            Precio Dólares:
+                            Precio Dólares (USD):
                             <span class="parrafo ms-4 h6"></span>
 
                         </h6>
@@ -267,7 +267,7 @@
                                 </svg>
                             </span>
                         </div>
-                        <p class="error-msg d-none  p-error-validaciones"></p>
+                        <p class="error-msg d-none  p-error-validaciones">La descripción debe iniciar con mayúscula y tener al menos 8 caracteres.</p>
                     </div>
 
                     <!-- Marca -->
@@ -301,7 +301,7 @@
                                     <path d="M1 0a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5v-1H2v-1h4v-1H4v-1h2v-1H2v-1h4V9H4V8h2V7H2V6h4V5H4V4h2V3H2V2h4V1H2V0h4zm9 0a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1V0zm1 0v1h4v1h-4v1h2v1h-2v1h4v1h-4v1h2v1h-2v1h4v1h-4v1h2v1h-2v1h4v1h-4V0h4z" />
                                 </svg>
                             </span>
-                            <input class="form-control txt-custom input-validar inputs campo-editar" name="medida" type="text" placeholder="Medida del insumo">
+                            <input class="form-control txt-custom input-validar inputs campo-editar" name="medida" type="text" list="unidadesMedida" placeholder="Ej.: 200 ml, 10 g, 1 caja" autocomplete="off">
                             <span class="icono-der">
                                 <svg class="check d-none" width="22" height="22" fill="currentColor" viewBox="0 0 16 16">
                                     <path d="M12.736 3.97a.733.733 0 0 1 1.047 0c.286.289.29.756.01 1.05L7.88 12.01a.733.733 0 0 1-1.065.02L3.217 8.384a.757.757 0 0 1 0-1.06.733.733 0 0 1 1.047 0l3.052 3.093 5.4-6.425a.247.247 0 0 1 .02-.022Z" />
@@ -310,8 +310,21 @@
                                     <path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708z" />
                                 </svg>
                             </span>
+                            <datalist id="unidadesMedida">
+                                <option value="100 ml"></option>
+                                <option value="1 L"></option>
+                                <option value="10 g"></option>
+                                <option value="1 kg"></option>
+                                <option value="1 m"></option>
+                                <option value="1 cm"></option>
+                                <option value="1 mm"></option>
+                                <option value="1 unidad"></option>
+                                <option value="1 caja"></option>
+                                <option value="1 frasco"></option>
+                                <option value="1 tableta"></option>
+                            </datalist>
                         </div>
-                        <p class="error-msg d-none  p-error-validaciones"></p>
+                        <p class="error-msg d-none  p-error-validaciones">La medida debe ser número + unidad (ej.: 200 ml, 10 g, 1 caja).</p>
                     </div>
 
                     <!-- Número de Lote -->
@@ -360,7 +373,7 @@
                     </div>
 
                     <!-- Precio en $ -->
-                    <label class="label-custom">Precio en dólares (USD)</label>
+                    <label class="label-custom">Precio en dólares (USD) — valor guardado</label>
                     <div class="campo-custom">
                         <div class="input-custom">
                             <span class="icono-izq">
@@ -378,13 +391,13 @@
                                 </svg>
                             </span>
                         </div>
-                        <p class="error-msg d-none p-error-validaciones"></p>
+                        <p class="error-msg d-none p-error-validaciones">El precio debe ser un número mayor que cero, con hasta 2 decimales (ej: 1.00, 10.50)</p>
                     </div>
 
 
 
                     <!-- Precio en BS -->
-                    <label class="label-custom">Precio en bolívares (Bs.)</label>
+                    <label class="label-custom">Precio en bolívares (Bs. — referencia)</label>
                     <div class="campo-custom">
                         <div class="input-custom">
                             <span class="icono-izq">
@@ -395,7 +408,7 @@
                                     <path d="M9.998 5.083 10 5a2 2 0 1 0-3.132 1.65 5.982 5.982 0 0 1 3.13-1.567z" />
                                 </svg>
                             </span>
-                            <input class="form-control txt-custom input-validar inputs precioBolivares" name="precio" type="text" placeholder="Ej.: 1.250,00 o 1250.00">
+                            <input class="form-control txt-custom input-validar inputs precioBolivares" name="precio" type="text" placeholder="Calculado desde USD" readonly data-referencia="true" title="Se calcula automáticamente a partir del precio en USD y la tasa del día.">
                             <span class="icono-der">
                                 <svg class="check d-none" width="22" height="22" fill="currentColor" viewBox="0 0 16 16">
                                     <path d="M12.736 3.97a.733.733 0 0 1 1.047 0c.286.289.29.756.01 1.05L7.88 12.01a.733.733 0 0 1-1.065.02L3.217 8.384a.757.757 0 0 1 0-1.06.733.733 0 0 1 1.047 0l3.052 3.093 5.4-6.425a.247.247 0 0 1 .02-.022Z" />
@@ -405,6 +418,7 @@
                                 </svg>
                             </span>
                         </div>
+                        <small class="form-text text-muted">Referencia calculada desde el precio en USD.</small>
                         <p class="error-msg d-none p-error-validaciones"></p>
                     </div>
 

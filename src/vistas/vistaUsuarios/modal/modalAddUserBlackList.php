@@ -14,6 +14,11 @@
 
 
                     <div class="modal-body">
+                        <p class="text-muted small">
+                            La lista negra bloquea el acceso de la cuenta, pero conserva sus datos e historial.
+                            No puede agregar a su propio usuario ni a un Superadmin. Para revertirlo use
+                            <strong>Restablecer</strong> en la lista.
+                        </p>
                         <label class="label-custom">Seleccionar el usuario</label>
                         <div class="campo-custom">
                             <div class="input-custom">

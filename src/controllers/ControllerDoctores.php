@@ -15,6 +15,31 @@ function normalizarHoraFrontend($hora)
     return strlen($hora) >= 5 ? substr($hora, 0, 5) : $hora;
 }
 
+/**
+ * Impide cambiar el rol propio o el de un Superadmin desde el módulo de
+ * doctores. Reutiliza la misma regla aplicada en Usuarios/Roles.
+ */
+function doctoresValidarCambioRol(int $idObjetivo, ?int $nuevoRol): void
+{
+    if ($nuevoRol === null) {
+        return;
+    }
+
+    $modeloUsuarios = new ModeloUsuarios();
+    $modeloUsuarios->setIdUsuario($idObjetivo);
+    $datos = $modeloUsuarios->buscar_por_id();
+    $rolActual = (int)($datos['id_rol'] ?? 0);
+
+    if ($idObjetivo === (int)($_SESSION['id_usuario'] ?? 0) && $nuevoRol !== $rolActual) {
+        throw new \InvalidArgumentException('No puede modificar su propio rol. Solicite el cambio a otro administrador.');
+    }
+
+    $modeloRoles = new ModeloRoles();
+    if ($modeloRoles->esSuperadmin($rolActual) && $nuevoRol !== $rolActual) {
+        throw new \InvalidArgumentException('El rol de un Superadmin no se puede modificar.');
+    }
+}
+
 //muestro los datos de las cuatro tablas
 function doctores($parametro)
 {
@@ -69,14 +94,16 @@ function selectEspcAjax()
         $ordenColumna = 'id_especialidad';
     }
 
+    $estado = isset($_GET['estado']) && strtoupper((string)$_GET['estado']) === 'DES' ? 'DES' : 'ACT';
+
     $modeloDoctores = new ModeloDoctores();
     $sanetizador = new ModeloSanetizarJSON();
     $sanetizador->setHashKeys(['id_especialidad']);
-    $especialidades = $modeloDoctores->selectTodasEspecialidades($inicio, $limite, $buscar, $ordenColumna, $ordenDir);
+    $especialidades = $modeloDoctores->selectTodasEspecialidades($inicio, $limite, $buscar, $ordenColumna, $ordenDir, $estado);
     $especSanetizada = $sanetizador->sanitizeRecursive($especialidades);
 
-    $totalRegistros = $modeloDoctores->contarTotalEspecialidades('ACT');
-    $totalFiltrados = !empty($buscar) ? $modeloDoctores->contarTotalEspecialidades('ACT', $buscar) : $totalRegistros;
+    $totalRegistros = $modeloDoctores->contarTotalEspecialidades($estado);
+    $totalFiltrados = !empty($buscar) ? $modeloDoctores->contarTotalEspecialidades($estado, $buscar) : $totalRegistros;
 
 
     echo json_encode([
@@ -115,7 +142,7 @@ function DoctoresAjax()
     $modeloDoctores = new ModeloDoctores();
     $modeloServicio = new ModeloServicios();
     $sanetizador = new ModeloSanetizarJSON();
-    $sanetizador->setHashKeys(['id_personal', 'id_especialidad', 'id_usuario', 'id_horario', 'id_servicioMedico']);
+    $sanetizador->setHashKeys(['id_personal', 'id_especialidad', 'id_usuario', 'id_horario', 'id_servicioMedico', 'id_rol']);
 
 
     //variable final
@@ -150,6 +177,8 @@ function DoctoresAjax()
             $servicios[] = [
                 'id_servicioMedico' => $servicio['id_servicioMedico'],
                 'nombre' => $servicio['nombre_categoria'],
+                'tipo' => $servicio['tipo'] ?? '',
+                'precio' => $servicio['precio'] ?? null,
                 'id_personal' => $id_personal,
             ];
         }
@@ -158,6 +187,8 @@ function DoctoresAjax()
         $result[] = [
             'id_personal' => $doctor['id_personal'],
             'id_especialidad' => $doctor['id_especialidad'],
+            'id_rol' => $doctor['id_rol'],
+            'rol' => $doctor['rol'] ?? '',
             'nacionalidad' => $doctor['nacionalidad'],
             'cedula' => $doctor['cedula'],
             'nombre_d' => $doctor['nombre_d'],
@@ -188,7 +219,9 @@ function papelera($parametro)
 {
     $modeloDoctores = new ModeloDoctores();
     $modeloServicios = new ModeloServicios();
-    $vistaActiva = 'papelera';
+    $modeloRoles = new ModeloRoles();
+    $datosRoles = $modeloRoles->roles();
+    $vistaActiva = 'doctoresPapelera';
     $ayuda = "btnayudaDoctores";
     $datosDias = $modeloDoctores->selectDias();
     $datosEspecialidades = $modeloDoctores->selectEspecialidad();
@@ -196,6 +229,7 @@ function papelera($parametro)
     $todasLasServicios = $modeloServicios->mostrarServicios();
     $sanetizador = new ModeloSanetizarJSON();
     $sanetizador->setHashKeys(['id_rol', 'id_especialidad', 'id_personal', 'id_servicioMedico', 'id_categoria', 'id_horario', 'id_usuario']);
+    $datosRoles = $sanetizador->sanitizeRecursive($datosRoles);
     $datosDias = $sanetizador->sanitizeRecursive($datosDias);
     $datosEspecialidades = $sanetizador->sanitizeRecursive($datosEspecialidades);
     $doctores = $sanetizador->sanitizeRecursive($doctores);
@@ -230,7 +264,7 @@ function papeleraDoctoresAjax()
     $modeloDoctores = new ModeloDoctores();
     $modeloServicio = new ModeloServicios();
     $sanetizador = new ModeloSanetizarJSON();
-    $sanetizador->setHashKeys(['id_personal', 'id_especialidad', 'id_usuario', 'id_horario', 'id_servicioMedico']);
+    $sanetizador->setHashKeys(['id_personal', 'id_especialidad', 'id_usuario', 'id_horario', 'id_servicioMedico', 'id_rol']);
 
 
     $result = [];
@@ -264,6 +298,8 @@ function papeleraDoctoresAjax()
             $servicios[] = [
                 'id_servicioMedico' => $servicio['id_servicioMedico'],
                 'nombre' => $servicio['nombre_categoria'],
+                'tipo' => $servicio['tipo'] ?? '',
+                'precio' => $servicio['precio'] ?? null,
                 'id_personal' => $id_personal,
             ];
         }
@@ -272,6 +308,8 @@ function papeleraDoctoresAjax()
         $result[] = [
             'id_personal' => $doctor['id_personal'],
             'id_especialidad' => $doctor['id_especialidad'],
+            'id_rol' => $doctor['id_rol'],
+            'rol' => $doctor['rol'] ?? '',
             'nacionalidad' => $doctor['nacionalidad'],
             'cedula' => $doctor['cedula'],
             'nombre_d' => $doctor['nombre_d'],
@@ -302,11 +340,14 @@ function papeleraDoctoresAjax()
 function serviciosDoctor()
 {
     $modeloDoctores = new ModeloDoctores();
-    $modeloCategiria = new ModeloCategoria();
+    $modeloServicios = new ModeloServicios();
     $sanetizador = new ModeloSanetizarJSON();
-    $sanetizador->setHashKeys(['id_personal', 'id_categoria']);
+    $sanetizador->setHashKeys(['id_personal', 'id_categoria', 'id_servicioMedico']);
 
-    echo json_encode($sanetizador->sanitizeRecursive([$modeloDoctores->selectDoctores(), $modeloCategiria->seleccionarCategoria()]));
+    echo json_encode($sanetizador->sanitizeRecursive([
+        $modeloDoctores->selectDoctores(),
+        $modeloServicios->seleccionarServicios()
+    ]));
 }
 
 
@@ -339,7 +380,7 @@ function asignarServicioDoctor()
         $bitacora = new ModeloBitacora();
 
         $servicio->setIdDoctor(unhashId($_POST["id_doctor"]));
-        $servicio->setIdCategoria(unhashId($_POST["id_categoria"]));
+        $servicio->setIdServicioMedico(unhashId($_POST["id_servicioMedico"]));
 
         $insercion = $servicio->asignarServicioDoctor($idUsuario);
 
@@ -509,6 +550,12 @@ function editarDoctor()
             $archivoImagen['name'] = bin2hex(random_bytes(16)) . '.' . $extensionImagen;
         }
 
+        $idObjetivo = (int)unhashId($_POST["id_usuario"]);
+        $nuevoRol = (isset($_POST['id_rol']) && $_POST['id_rol'] !== '')
+            ? (int)unhashId($_POST['id_rol'])
+            : null;
+        doctoresValidarCambioRol($idObjetivo, $nuevoRol);
+
         $modeloDoctores->setCedula($_POST["cedula"]);
         $modeloDoctores->setNombre($_POST["nombre"]);
         $modeloDoctores->setApellido($_POST["apellido"]);
@@ -518,7 +565,10 @@ function editarDoctor()
         $modeloDoctores->setNacionalidad($_POST["nacionalidad"]);
         $modeloDoctores->setHorarios(construirHorarios($_POST));
         $modeloDoctores->setCedulaRegistrada($_POST['cedulaRegistrada']);
-        $modeloDoctores->setIdUsuario(unhashId($_POST["id_usuario"]));
+        $modeloDoctores->setIdUsuario($idObjetivo);
+        if ($nuevoRol !== null) {
+            $modeloDoctores->setIdRol($nuevoRol);
+        }
         $modeloDoctores->setImagenTemporal($archivoImagen['tmp_name'] ?? '');
         $modeloDoctores->setImagen($archivoImagen['name'] ?? null);
 

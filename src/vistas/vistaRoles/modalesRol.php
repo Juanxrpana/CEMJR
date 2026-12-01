@@ -15,6 +15,9 @@
                 <input type="hidden" name="id_rol" id="id_rol">
 
 
+                <div id="avisoRolProtegido" class="alert alert-warning mx-3 mt-3 mb-0 d-none" role="status"></div>
+
+
                 <div class="modal-body roles-modal-body">
                     <label class="label-custom">Nombre</label>
                     <div class="campo-custom">

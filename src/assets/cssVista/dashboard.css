@@ -12,16 +12,16 @@
 }
 
 [data-theme="dark"] {
-  /* Colores oscuros */
-  --color-bg-main: #0d1c2b;
-  --color-bg-sidebar: hsl(211, 43%, 11%);
-  --color-bg-card: #415a77;
-  --color-text: #e0e1dd;
-  --color-text-card: #e0e1dd;
+  /* Colores oscuros neutros: el azul queda como acento. */
+  --color-bg-main: #0f1720;
+  --color-bg-sidebar: #111b26;
+  --color-bg-card: #1b2634;
+  --color-text: #e6edf5;
+  --color-text-card: #e6edf5;
   --color-primary: #387adf;
-  --color-primary-contrast: #e0e1dd;
-  --color-surface: #415a77;
-  --color-border: #e4ebf0;
+  --color-primary-contrast: #e6edf5;
+  --color-surface: #18222f;
+  --color-border: #2c3a4a;
 }
 
 body {
@@ -55,6 +55,10 @@ svg {
 .canva {
   background-color: white !important;
   border-radius: 8px;
+}
+
+[data-theme="dark"] .canva {
+  background-color: var(--color-bg-card) !important;
 }
 
 #main-content {

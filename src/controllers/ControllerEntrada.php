@@ -20,6 +20,23 @@ function entrada($parametro)
 	require_once './src/vistas/vistaEntrada/vistaEntrada.php';
 }
 
+/**
+ * Agrega el precio de referencia en Bs. El valor canónico guardado es
+ * precio_entrada (USD); los Bs solo se calculan para mostrarlos.
+ */
+function entradasConPrecioBs(array $entradas): array
+{
+	$tasa = (float)tasaCambioActual();
+
+	foreach ($entradas as &$entrada) {
+		$precioUsd = (float)($entrada['precio_entrada'] ?? 0);
+		$entrada['precio_entrada_bs'] = $tasa > 0 ? $precioUsd * $tasa : 0;
+	}
+	unset($entrada);
+
+	return $entradas;
+}
+
 function entradasAjax()
 {
 	if (empty($_GET)) {
@@ -33,7 +50,7 @@ function entradasAjax()
 	$limite = isset($_GET['length']) ? (int)$_GET['length'] : 10;
 	$buscar = isset($_GET['search']['value']) ? $_GET['search']['value'] : '';
 
-	$columnasMapeadas = ['nombre', 'proveedor', 'fechaDeIngreso', 'fechaDeVencimiento', 'cantidad_entrada', 'precio_entrada', 'numero_de_lote'];
+	$columnasMapeadas = ['nombre', 'proveedor', 'fechaDeIngreso', 'fechaDeVencimiento', 'cantidad_entrada', 'precio_entrada', 'precio_entrada', 'numero_de_lote'];
 
 	$colIndex = isset($_GET['order'][0]['column']) ? (int)$_GET['order'][0]['column'] : 0;
 
@@ -49,7 +66,9 @@ function entradasAjax()
 	$sanetizar = new ModeloSanetizarJSON();
 	$sanetizar->setHashKeys(['id_entrada', 'id_entradaDeInsumo', 'id_insumo', 'id_proveedor']);
 
-	$entradas = $sanetizar->sanitizeRecursive($modeloEntrada->todasLasEntradas($inicio, $limite, $buscar, $ordenColumna, $ordenDir));
+	$entradas = $modeloEntrada->todasLasEntradas($inicio, $limite, $buscar, $ordenColumna, $ordenDir);
+	$entradas = entradasConPrecioBs(is_array($entradas) ? $entradas : []);
+	$entradas = $sanetizar->sanitizeRecursive($entradas);
 
 	$totalRegistros = $modeloEntrada->contarTotalEntradas('ACT');
 	$totalFiltrados = !empty($buscar) ? $modeloEntrada->contarTotalEntradas('ACT',$buscar) : $totalRegistros;
@@ -71,8 +90,10 @@ function papelera($parametro)
 {
 	$modeloEntrada = new ModeloEntrada();
 	$sanetizar = new ModeloSanetizarJSON();
-	$sanetizar->setHashKeys(['id_insumo']);
+	$sanetizar->setHashKeys(['id_insumo', 'id_proveedor']);
 	$insumos = $sanetizar->sanitizeRecursive($modeloEntrada->insumos());
+	$proveedores = $sanetizar->sanitizeRecursive($modeloEntrada->selectProveedores());
+	$vistaActiva = "entradasPapelera";
 	require_once './src/vistas/vistaEntrada/vistaEntradaDesactiva.php';
 }
 
@@ -89,7 +110,7 @@ function entradasPapeleraAjax()
 	$limite = isset($_GET['length']) ? (int)$_GET['length'] : 10;
 	$buscar = isset($_GET['search']['value']) ? $_GET['search']['value'] : '';
 
-	$columnasMapeadas = ['nombre', 'proveedor', 'fechaDeIngreso', 'fechaDeVencimiento', 'cantidad_entrada', 'precio_entrada', 'numero_de_lote'];
+	$columnasMapeadas = ['nombre', 'proveedor', 'fechaDeIngreso', 'fechaDeVencimiento', 'cantidad_entrada', 'precio_entrada', 'precio_entrada', 'numero_de_lote'];
 
 	$colIndex = isset($_GET['order'][0]['column']) ? (int)$_GET['order'][0]['column'] : 0;
 
@@ -105,7 +126,9 @@ function entradasPapeleraAjax()
 	$sanetizar = new ModeloSanetizarJSON();
 	$sanetizar->setHashKeys(['id_entrada', 'id_entradaDeInsumo', 'id_insumo', 'id_proveedor']);
 
-	$entradas = $sanetizar->sanitizeRecursive($modeloEntrada->seleccionarDesactivos($inicio, $limite, $buscar, $ordenColumna, $ordenDir));
+	$entradas = $modeloEntrada->seleccionarDesactivos($inicio, $limite, $buscar, $ordenColumna, $ordenDir);
+	$entradas = entradasConPrecioBs(is_array($entradas) ? $entradas : []);
+	$entradas = $sanetizar->sanitizeRecursive($entradas);
 
 	$totalRegistros = $modeloEntrada->contarTotalEntradas('DES');
 	$totalFiltrados = !empty($buscar) ? $modeloEntrada->contarTotalEntradas('DES', $buscar) : $totalRegistros;
@@ -292,7 +315,7 @@ function editar()
 		$modeloEntrada = new ModeloEntrada();
 		$modeloBitacora = new ModeloBitacora();
 
-		$requeridos = ['id_entrada', 'lote', 'proveedor', 'fechaDeVencimiento', 'cantidad', 'precioD'];
+		$requeridos = ['id_entrada', 'lote', 'proveedor', 'fechaDeVencimiento', 'precioD'];
 		foreach ($requeridos as $campo) {
 			if (!isset($_POST[$campo]) || $_POST[$campo] === '') {
 				http_response_code(409);
@@ -309,13 +332,13 @@ function editar()
 		// Acepta "10.00" (punto decimal del JS) y "1.160,00" (formato local).
 		$precio = parsearPrecio($_POST['precioD'] ?? '');
 
-		// $modeloInsumo->setIdInsumo($_POST["id_insumo"]);
+		// La cantidad de un lote es histórica y no se edita: solo se corrigen
+		// vencimiento, lote, proveedor y (si no hay movimientos) el precio.
 		$modeloEntrada->setLote($_POST["lote"]);
 		$modeloEntrada->setIdProveedor(unhashId($_POST["proveedor"]));
 		$modeloEntrada->setIdEntrada(unhashId($_POST["id_entrada"]));
 		// esEdicion = true: corregir una entrada antigua (vencida) es válido.
 		$modeloEntrada->setFechaDeVencimiento($_POST["fechaDeVencimiento"], true);
-		$modeloEntrada->setCantidadEntrante($_POST["cantidad"]);
 		$modeloEntrada->setPrecio($precio);
 
 		$edicion = $modeloEntrada->updateEntrda($idUsuario);

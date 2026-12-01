@@ -13,9 +13,42 @@ function servicios($parametro)
 	require_once "./src/vistas/vistaServicios/vistaServiciosMedicos.php";
 }
 
+/**
+ * Adjunta a cada servicio los doctores asignados usando la relación real
+ * (personal_has_serviciomedico). La asignación NO vive en serviciomedico.
+ */
+function serviciosConDoctoresAsignados(ModeloServicios $modeloServicios, array $servicios): array
+{
+	$asignaciones = $modeloServicios->mostrarServiciosDoctor();
+	if (!is_array($asignaciones)) {
+		$asignaciones = [];
+	}
+
+	$porServicio = [];
+	foreach ($asignaciones as $asignacion) {
+		$idServicio = (int)($asignacion['id_servicioMedico'] ?? 0);
+		if ($idServicio <= 0) {
+			continue;
+		}
+		$nombreDoctor = trim(($asignacion['nombre_personal'] ?? '') . ' ' . ($asignacion['apellido_personal'] ?? ''));
+		if ($nombreDoctor !== '') {
+			$porServicio[$idServicio][$nombreDoctor] = true;
+		}
+	}
+
+	foreach ($servicios as &$servicio) {
+		$idServicio = (int)($servicio['id_servicioMedico'] ?? 0);
+		$doctores = $porServicio[$idServicio] ?? [];
+		$servicio['doctores'] = implode(', ', array_keys($doctores));
+	}
+	unset($servicio);
+
+	return $servicios;
+}
+
 function papeleraServicio($parametro)
 {
-	$vistaActiva = 'papelera';
+	$vistaActiva = 'serviciosPapelera';
 	require_once "./src/vistas/vistaServicios/vistaServiciosMedicos.php";
 }
 
@@ -61,11 +94,11 @@ function categoriasAjax()
 	$buscar = isset($_GET['search']['value']) ? $_GET['search']['value'] : '';
 
 	// mapeo de columnas
-	$columnasMapeadas = ['nombre', 'precio_bolivar', 'precio_dolar', 'tipo'];
+	$columnasMapeadas = ['nombre', 'nombre', 'nombre', 'nombre'];
 	$colIndex = isset($_GET['order'][0]['column']) ? (int)$_GET['order'][0]['column'] : 0;
 	$ordenDir = isset($_GET['order'][0]['dir']) && in_array(strtoupper($_GET['order'][0]['dir']), ['ASC', 'DESC']) ? strtoupper($_GET['order'][0]['dir']) : 'DESC';
 
-	$ordenColumna = isset($columnasMapeadas[$colIndex]) ? $columnasMapeadas[$colIndex] : 'id_servicioMedico';
+	$ordenColumna = isset($columnasMapeadas[$colIndex]) ? $columnasMapeadas[$colIndex] : 'id_categoria';
 
 	$modeloCategoria = new ModeloCategoria();
 
@@ -111,6 +144,7 @@ function serviciosAjax()
 	$sanitizador->setHashKeys(['id_servicioMedico', 'id_categoria', 'id_personal']);
 
 	$servicios = $modeloServicios->mostrarServicios($inicio, $limite, $buscar, $ordenColumna, $ordenDir);
+	$servicios = serviciosConDoctoresAsignados($modeloServicios, is_array($servicios) ? $servicios : []);
 	$servicios = $sanitizador->sanitizeRecursive($servicios);
 
 	$totalRegistros = $modeloServicios->contarTotalServicios('ACT');
@@ -150,6 +184,7 @@ function papeleraAjax()
 	$sanitizador->setHashKeys(['id_servicioMedico', 'id_categoria', 'id_personal']);
 
 	$servicios = $modeloServicios->mostrarServiciosDes($inicio, $limite, $buscar, $ordenColumna, $ordenDir);
+	$servicios = serviciosConDoctoresAsignados($modeloServicios, is_array($servicios) ? $servicios : []);
 	$servicios = $sanitizador->sanitizeRecursive($servicios);
 
 	$totalRegistros = $modeloServicios->contarTotalServicios('DES');
@@ -260,7 +295,9 @@ function eliminar($datos)
 
 		$servicio->setIdServicioMedico(unhashId($id));
 
-		$eliminacion = $servicio->eliminarServicio($idUsuario,$estado);
+		$eliminacion = empty($input["estado"])
+			? $servicio->eliminarServicio($idUsuario)
+			: $servicio->restablecerServicio($idUsuario);
 
 		if (is_array($eliminacion) && $eliminacion[0] === "exito") {
 			$bitacora->setId_usuario($idUsuario);

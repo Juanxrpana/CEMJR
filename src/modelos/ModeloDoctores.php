@@ -33,11 +33,12 @@ class ModeloDoctores extends ModelBase
         }
     }
 
-    public function selectTodasEspecialidades($inicio = 0, $limite = 10, $buscar = '', $ordenColumna = 'id_especialidad', $ordenDir = 'DESC')
+    public function selectTodasEspecialidades($inicio = 0, $limite = 10, $buscar = '', $ordenColumna = 'id_especialidad', $ordenDir = 'DESC', $estado = 'ACT')
     {
         try {
-            $sql = "SELECT id_especialidad, nombre FROM especialidad WHERE estado = 'ACT' ";
-            $data = [];
+            $estado = strtoupper((string)$estado) === 'DES' ? 'DES' : 'ACT';
+            $sql = "SELECT id_especialidad, nombre, estado FROM especialidad WHERE estado = :estado ";
+            $data = ['estado' => $estado];
             if (!empty($buscar)) {
                 $sql .= " AND (nombre LIKE :buscar)";
                 $data['buscar'] = "%$buscar%";
@@ -106,7 +107,7 @@ class ModeloDoctores extends ModelBase
     {
 
         try {
-            $sql = 'SELECT u.id_usuario,u.id_rol,u.usuario,u.correo,u.password,p.id_personal,p.nacionalidad,p.cedula, p.nombre as nombre_d,p.apellido, p.telefono,p.id_especialidad, es.nombre FROM segurity.usuario u INNER JOIN bd.personal p ON p.usuario = u.id_usuario INNER JOIN bd.especialidad es ON es.id_especialidad = p.id_especialidad INNER JOIN segurity.rol r ON r.id_rol = u.id_rol WHERE u.estado = "ACT" AND es.id_especialidad IS NOT NULL';
+            $sql = 'SELECT u.id_usuario,u.id_rol,r.nombre AS rol,u.usuario,u.correo,u.password,p.id_personal,p.nacionalidad,p.cedula, p.nombre as nombre_d,p.apellido, p.telefono,p.id_especialidad, es.nombre FROM segurity.usuario u INNER JOIN bd.personal p ON p.usuario = u.id_usuario INNER JOIN bd.especialidad es ON es.id_especialidad = p.id_especialidad INNER JOIN segurity.rol r ON r.id_rol = u.id_rol WHERE u.estado = "ACT" AND es.id_especialidad IS NOT NULL';
             $data = [];
             if (!empty($buscar)) {
                 $sql .= " AND (u.correo LIKE :buscar OR p.nacionalidad LIKE :buscar OR p.cedula LIKE :buscar OR p.nombre LIKE :buscar OR p.apellido LIKE :buscar)  OR p.telefono LIKE :buscar";
@@ -130,7 +131,7 @@ class ModeloDoctores extends ModelBase
 
     public function selectDoctores()
     {
-        $sql = 'SELECT u.id_usuario,u.id_rol,u.usuario,u.correo,u.password,p.id_personal,p.nacionalidad,p.cedula, p.nombre as nombre_d,p.apellido, p.telefono,p.id_especialidad, es.nombre FROM segurity.usuario u INNER JOIN bd.personal p ON p.usuario = u.id_usuario INNER JOIN bd.especialidad es ON es.id_especialidad = p.id_especialidad INNER JOIN segurity.rol r ON r.id_rol = u.id_rol WHERE u.estado = "ACT" AND es.id_especialidad IS NOT NULL';
+        $sql = 'SELECT u.id_usuario,u.id_rol,r.nombre AS rol,u.usuario,u.correo,u.password,p.id_personal,p.nacionalidad,p.cedula, p.nombre as nombre_d,p.apellido, p.telefono,p.id_especialidad, es.nombre FROM segurity.usuario u INNER JOIN bd.personal p ON p.usuario = u.id_usuario INNER JOIN bd.especialidad es ON es.id_especialidad = p.id_especialidad INNER JOIN segurity.rol r ON r.id_rol = u.id_rol WHERE u.estado = "ACT" AND es.id_especialidad IS NOT NULL';
         $this->setSQL($sql);
         return $this->read();
     }
@@ -145,7 +146,7 @@ class ModeloDoctores extends ModelBase
     public function desactivos($inicio = 0, $limite = 10, $buscar = '', $ordenColumna = 'id_personal', $ordenDir = 'DESC')
     {
         try {
-            $sql = 'SELECT u.id_usuario,u.id_rol,u.usuario,u.correo,u.password,p.id_personal,p.nacionalidad,p.cedula, p.nombre as nombre_d,p.apellido, p.telefono,p.id_especialidad, es.nombre FROM segurity.usuario u INNER JOIN bd.personal p ON p.usuario = u.id_usuario INNER JOIN bd.especialidad es ON es.id_especialidad = p.id_especialidad INNER JOIN segurity.rol r ON r.id_rol = u.id_rol WHERE u.estado = "DES" AND es.id_especialidad IS NOT NULL';
+            $sql = 'SELECT u.id_usuario,u.id_rol,r.nombre AS rol,u.usuario,u.correo,u.password,p.id_personal,p.nacionalidad,p.cedula, p.nombre as nombre_d,p.apellido, p.telefono,p.id_especialidad, es.nombre FROM segurity.usuario u INNER JOIN bd.personal p ON p.usuario = u.id_usuario INNER JOIN bd.especialidad es ON es.id_especialidad = p.id_especialidad INNER JOIN segurity.rol r ON r.id_rol = u.id_rol WHERE u.estado = "DES" AND es.id_especialidad IS NOT NULL';
             $data = [];
             if (!empty($buscar)) {
                 $sql .= " AND (u.correo LIKE :buscar OR p.nacionalidad LIKE :buscar OR p.cedula LIKE :buscar OR p.nombre LIKE :buscar OR p.apellido LIKE :buscar)  OR p.telefono LIKE :buscar";
@@ -380,6 +381,15 @@ class ModeloDoctores extends ModelBase
 
             $datosUsuario = ['correo' => $this->getEmail()];
             $sql = 'UPDATE segurity.usuario SET correo = :correo';
+
+            // El rol solo se envía cuando el select está habilitado. Si el
+            // doctor es el usuario de la sesión o es Superadmin, la vista lo
+            // deshabilita y aquí se conserva el rol actual.
+            if ($this->getIdRol() !== null) {
+                $datosUsuario['id_rol'] = $this->getIdRol();
+                $sql .= ', id_rol = :id_rol';
+            }
+
             if ($this->getImagen() !== null) {
                 $this->setSQL('SELECT imagen FROM segurity.usuario WHERE id_usuario = :id_usuario');
                 $imagenActual = $this->search(['id_usuario' => $this->getIdUsuario()], false);
@@ -547,7 +557,26 @@ class ModeloDoctores extends ModelBase
     private function especialidadRegistrarDB()
     {
         try {
-            $data = ['nombre' => $this->getNombreEspecialidad(), 'estado' => 'ACT'];
+            $nombre = trim((string)$this->getNombreEspecialidad());
+
+            $sql = "SELECT id_especialidad, estado FROM especialidad WHERE nombre = :nombre LIMIT 1";
+            $this->setSQL($sql);
+            $existente = $this->search(['nombre' => $nombre], false);
+
+            if (!empty($existente)) {
+                if (($existente['estado'] ?? '') === 'ACT') {
+                    throw new \DomainException("La especialidad ya existe.");
+                }
+
+                // Si estaba en papelera se reactiva en lugar de duplicarla.
+                $sql = "UPDATE especialidad SET estado = 'ACT' WHERE id_especialidad = :id";
+                $this->setSQL($sql);
+                $this->update(['estado' => 'ACT'], $existente['id_especialidad']);
+
+                return ["exito", ['id_especialidad' => $existente['id_especialidad'], 'nombre' => $nombre, 'estado' => 'ACT']];
+            }
+
+            $data = ['nombre' => $nombre, 'estado' => 'ACT'];
             $sql  = "INSERT INTO especialidad (nombre, estado) VALUES (:nombre, :estado)";
             $this->setSQL($sql);
             $this->create($data);

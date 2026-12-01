@@ -31,7 +31,7 @@ class ModeloServicios extends ModelBase
             return $e->getMessage();
         }
     }
-    public function mostrarServicios($inicio = 0, $limite = 10, $buscar = '', $ordenColumna = 'id_cita', $ordenDir = 'DESC')
+    public function mostrarServicios($inicio = 0, $limite = 10, $buscar = '', $ordenColumna = 'id_servicioMedico', $ordenDir = 'DESC')
     {
         try {
 
@@ -42,13 +42,11 @@ class ModeloServicios extends ModelBase
 
             $data = [];
             if (!empty($buscar)) {
-                $sql .= " AND ( cs.nombre LIKE :buscar OR sm.precio LIKE :buscar OR sm.tipo LIKE :buscar)";
+                $sql .= " AND ( cs.nombre LIKE :buscar OR CAST(sm.precio AS CHAR) LIKE :buscar OR sm.tipo LIKE :buscar)";
                 $data['buscar'] = "%$buscar%";
             }
 
-            $ordenColumna = in_array($ordenColumna, $this->columnasPermitidasServicios) ? $ordenColumna : 'id_servicioMedico';
-            $ordenDir = in_array(strtoupper($ordenDir), $this->ordenesPermitidosServicios) ? $ordenDir : 'DESC';
-            
+            [$ordenColumna, $ordenDir] = $this->resolverOrdenServicio($ordenColumna, $ordenDir);
             $sql .= " ORDER BY {$ordenColumna} {$ordenDir} LIMIT :inicio, :limite";
             $this->setSQL($sql);
 
@@ -62,6 +60,48 @@ class ModeloServicios extends ModelBase
         }
     }
 
+    /**
+     * Devuelve todos los servicios activos con los datos mínimos para
+     * asignarlos a un doctor. Usado por el select del modal de doctores.
+     */
+    public function seleccionarServicios()
+    {
+        try {
+            $sql = "SELECT sm.id_servicioMedico, sm.id_categoria, sm.precio, sm.tipo, cs.nombre AS categoria
+                    FROM serviciomedico sm
+                    INNER JOIN categoria_servicio cs ON cs.id_categoria = sm.id_categoria
+                    WHERE sm.estado = 'ACT' AND cs.estado = 'ACT'
+                    ORDER BY cs.nombre ASC, sm.tipo ASC";
+            $this->setSQL($sql);
+            return $this->read();
+        } catch (\Exception $e) {
+            return [];
+        }
+    }
+
+    /**
+     * Traduce las columnas que envía DataTables a columnas reales de SQL.
+     * El precio se muestra en Bs y USD, pero físicamente solo existe
+     * serviciomedico.precio (siempre en USD).
+     */
+    private function resolverOrdenServicio($ordenColumna, $ordenDir): array
+    {
+        $mapa = [
+            'categoria' => 'cs.nombre',
+            'precio_bolivar' => 'sm.precio',
+            'precio_dolar' => 'sm.precio',
+            'tipo' => 'sm.tipo',
+            'id_servicioMedico' => 'sm.id_servicioMedico',
+        ];
+
+        $columna = $mapa[$ordenColumna] ?? 'sm.id_servicioMedico';
+        $direccion = in_array(strtoupper((string)$ordenDir), $this->ordenesPermitidosServicios, true)
+            ? strtoupper((string)$ordenDir)
+            : 'DESC';
+
+        return [$columna, $direccion];
+    }
+
     public function contarTotalServicios($estado, $buscar = '')
     {
         try {
@@ -69,7 +109,7 @@ class ModeloServicios extends ModelBase
             $sql = "SELECT COUNT(*) as total  FROM serviciomedico sm INNER JOIN categoria_servicio cs ON cs.id_categoria = sm.id_categoria WHERE cs.estado = 'ACT' AND sm.estado =:estado ";
 
             if (!empty($buscar)) {
-                $sql .= " AND (p.cedula LIKE :buscar OR categoria LIKE :buscar OR sm.precio LIKE :buscar OR sm.estado LIKE :buscar)";
+                $sql .= " AND (cs.nombre LIKE :buscar OR CAST(sm.precio AS CHAR) LIKE :buscar OR sm.tipo LIKE :buscar OR sm.estado LIKE :buscar)";
                 $data['buscar'] = "%$buscar%";
             }
 
@@ -85,12 +125,23 @@ class ModeloServicios extends ModelBase
         }
     }
 
+    /**
+     * Relación doctor-servicio. La asignación vive en
+     * bd.personal_has_serviciomedico (no en serviciomedico).
+     * Consulta equivalente para depurar:
+     * SELECT * FROM personal_has_serviciomedico
+     * WHERE serviciomedico_id_servicioMedico = ?;
+     *
+     * Nota: el precio pertenece a serviciomedico (USD), no al doctor.
+     * No se debe "casar" un precio distinto por doctor sin crear antes
+     * una tabla de precios por doctor.
+     */
     public function mostrarServiciosDoctor()
     {
         try {
 
 
-            $sql = "SELECT categoria_nombre.nombre as categoria, serviciomedico.id_servicioMedico, p.nombre AS nombre_personal, p.apellido AS apellido_personal, p.id_personal AS id_personal, serviciomedico.precio, e.nombre AS nombre_especialidad, serviciomedico.id_servicioMedico, categoria_nombre.nombre AS nombre_categoria FROM bd.personal p INNER JOIN bd.personal_has_serviciomedico ps ON ps.personal_id_personal = p.id_personal INNER JOIN
+            $sql = "SELECT categoria_nombre.nombre as categoria, serviciomedico.id_servicioMedico, serviciomedico.tipo, p.nombre AS nombre_personal, p.apellido AS apellido_personal, p.id_personal AS id_personal, serviciomedico.precio, e.nombre AS nombre_especialidad, categoria_nombre.nombre AS nombre_categoria FROM bd.personal p INNER JOIN bd.personal_has_serviciomedico ps ON ps.personal_id_personal = p.id_personal INNER JOIN
             bd.serviciomedico ON ps.serviciomedico_id_servicioMedico = serviciomedico.id_servicioMedico INNER JOIN bd.especialidad e ON e.id_especialidad = p.id_especialidad INNER JOIN bd.categoria_servicio categoria_nombre ON categoria_nombre.id_categoria = serviciomedico.id_categoria  WHERE  categoria_nombre.estado = 'ACT' AND serviciomedico.estado = 'ACT' ";
             $this->setSQL($sql);
             return $this->read();
@@ -100,20 +151,18 @@ class ModeloServicios extends ModelBase
     }
 
 
-    public function mostrarServiciosDes($inicio = 0, $limite = 10, $buscar = '', $ordenColumna = 'id_cita', $ordenDir = 'DESC')
+    public function mostrarServiciosDes($inicio = 0, $limite = 10, $buscar = '', $ordenColumna = 'id_servicioMedico', $ordenDir = 'DESC')
     {
         try {
             $sql =  "SELECT sm.id_servicioMedico,sm.id_categoria,sm.precio,sm.tipo,cs.nombre as categoria FROM serviciomedico sm INNER JOIN categoria_servicio cs ON cs.id_categoria = sm.id_categoria WHERE cs.estado = 'ACT' AND sm.estado = 'DES'";
 
             $data = [];
             if (!empty($buscar)) {
-                $sql .= " AND ( cs.nombre LIKE :buscar OR sm.precio LIKE :buscar OR sm.tipo LIKE :buscar)";
+                $sql .= " AND ( cs.nombre LIKE :buscar OR CAST(sm.precio AS CHAR) LIKE :buscar OR sm.tipo LIKE :buscar)";
                 $data['buscar'] = "%$buscar%";
             }
 
-            $ordenColumna = in_array($ordenColumna, $this->columnasPermitidasServicios) ? $ordenColumna : 'id_servicioMedico';
-            $ordenDir = in_array(strtoupper($ordenDir), $this->ordenesPermitidosServicios) ? $ordenDir : 'DESC';
-            
+            [$ordenColumna, $ordenDir] = $this->resolverOrdenServicio($ordenColumna, $ordenDir);
             $sql .= " ORDER BY {$ordenColumna} {$ordenDir} LIMIT :inicio, :limite";
             $this->setSQL($sql);
 
@@ -144,28 +193,29 @@ class ModeloServicios extends ModelBase
         }
     }
 
-    public function nombreServicio($editar = false)
+    /**
+     * Indica si ya existe un servicio activo con la misma categoría y tipo.
+     * La regla de negocio actual es (id_categoria, tipo); el precio es un
+     * atributo del servicio, no parte de su identidad.
+     */
+    public function nombreServicio($editar = false): bool
     {
-        try {
-            $data = [
-                'id_categoria' => $this->getIdCategoria(),
-                'tipo' => $this->getTipo(),
-                'estado' => 'ACT'
-            ];
+        $data = [
+            'id_categoria' => $this->getIdCategoria(),
+            'tipo' => $this->getTipo(),
+            'estado' => 'ACT'
+        ];
 
-            $sql = "SELECT sm.id_servicioMedico,sm.id_categoria,sm.precio,sm.tipo,cs.nombre as categoria  FROM serviciomedico sm INNER JOIN categoria_servicio cs ON cs.id_categoria = sm.id_categoria WHERE cs.id_categoria = :id_categoria AND sm.estado =:estado AND sm.tipo = :tipo";
+        $sql = "SELECT sm.id_servicioMedico,sm.id_categoria,sm.precio,sm.tipo,cs.nombre as categoria  FROM serviciomedico sm INNER JOIN categoria_servicio cs ON cs.id_categoria = sm.id_categoria WHERE cs.id_categoria = :id_categoria AND sm.estado =:estado AND sm.tipo = :tipo";
 
-            if ($editar) {
-                $sql .= " AND sm.id_servicioMedico != :id_servicioMedico";
-                $data['id_servicioMedico'] = $this->getIdServicioMedico();
-            }
-
-            $this->setSQL($sql);
-            $listData = $this->search($data, false);
-            return !empty($listData) ? 1 : 0;
-        } catch (\Exception $e) {
-            return $e->getMessage();
+        if ($editar) {
+            $sql .= " AND sm.id_servicioMedico != :id_servicioMedico";
+            $data['id_servicioMedico'] = $this->getIdServicioMedico();
         }
+
+        $this->setSQL($sql);
+        $listData = $this->search($data, false);
+        return !empty($listData);
     }
 
     //Validdar que un doctor no tenga el mismo servicio
@@ -208,18 +258,18 @@ class ModeloServicios extends ModelBase
     {
         try {
 
-            $sql = "SELECT id_categoria,nombre FROM  categoria_servicio where id_categoria=:id_categoria";
+            $sql = "SELECT id_categoria,nombre FROM categoria_servicio WHERE id_categoria=:id_categoria AND estado = 'ACT'";
             $this->setSQL($sql);
             $data = ['id_categoria' => $this->getIdCategoria()];
 
             $validar = $this->search($data);
 
             if ($validar == []) {
-                throw new \Exception("El id de la categoria no existe");
+                throw new \Exception("El id de la categoría no existe o está desactivada.");
             }
 
             if ($this->nombreServicio()) {
-                throw new \Exception("El Servicio Medico  ya  existe");
+                throw new \Exception("Ya existe un servicio con esa categoría y tipo.");
             }
 
 
@@ -243,48 +293,62 @@ class ModeloServicios extends ModelBase
     private function insertarDoctorServicio()
     {
         try {
-            $data1 = ['id_categoria' => $this->getIdCategoria()];
+            $dataServicio = ['id_servicioMedico' => $this->getIdServicioMedico()];
+            $dataDoctor   = ['id_personal' => $this->getIdDoctor()];
 
-            $data2 = ['id_personal' => $this->getIdDoctor()];
-
-            $sql = "SELECT id_categoria,id_servicioMedico FROM serviciomedico where id_categoria =:id_categoria";
+            $sql = "SELECT id_servicioMedico FROM serviciomedico WHERE id_servicioMedico = :id_servicioMedico AND estado = 'ACT'";
             $this->setSQL($sql);
-            $dataSer =  $this->search($data1, false);
+            $servicio = $this->search($dataServicio, false);
 
-            $data3 = [
-                'id_doctor' => $this->getIdDoctor(),
-                'id_servicioMedico' => $dataSer['id_servicioMedico'],
-            ];
-
-            $sql = "SELECT id_categoria from categoria_servicio where id_categoria=:id_categoria";
-            $this->setSQL($sql);
-
-            $validar  = $this->search($data1, false);
-
-            if (empty($validar)) {
-                throw new \Exception("El id del servicio no existe");
+            if (empty($servicio)) {
+                throw new \Exception("El id del servicio no existe o está desactivado.");
             }
 
-            $sql = "SELECT id_personal from personal where id_personal=:id_personal";
+            $sql = "SELECT id_personal FROM personal WHERE id_personal = :id_personal";
             $this->setSQL($sql);
+            $doctor = $this->search($dataDoctor, false);
 
-            $validar  = $this->search($data2, false);
-
-            if (empty($validar)) {
+            if (empty($doctor)) {
                 throw new \Exception("El id del doctor no existe");
             }
-            if ($this->validarServicioDoctor($data3)) {
-                throw new \Exception("EL Servicio ya esta asignado a este doctor");
+
+            $data = [
+                'id_doctor' => $this->getIdDoctor(),
+                'id_servicioMedico' => $this->getIdServicioMedico(),
+            ];
+
+            if ($this->validarServicioDoctor($data)) {
+                throw new \Exception("El servicio ya está asignado a este doctor");
             }
 
             $sql = "INSERT INTO personal_has_serviciomedico (personal_id_personal, serviciomedico_id_servicioMedico) VALUES (:id_doctor, :id_servicioMedico)";
-
             $this->setSQL($sql);
-            $this->create($data3);
+            $this->create($data);
 
             return ["exito"];
         } catch (\Exception $e) {
             return $e->getMessage();
+        }
+    }
+
+    /**
+     * Un servicio activo no puede quedar huérfano: si está asignado a un
+     * doctor o tiene citas futuras, se bloquea la eliminación lógica.
+     */
+    private function validarServicioSinRelaciones(): void
+    {
+        $data = ['id_servicioMedico' => $this->getIdServicioMedico()];
+
+        $this->setSQL("SELECT COUNT(*) AS total FROM personal_has_serviciomedico WHERE serviciomedico_id_servicioMedico = :id_servicioMedico");
+        $asignaciones = $this->search($data, false);
+        if ((int)($asignaciones['total'] ?? 0) > 0) {
+            throw new \DomainException("No se puede eliminar el servicio porque está asignado a uno o más doctores. Quite la asignación primero.");
+        }
+
+        $this->setSQL("SELECT COUNT(*) AS total FROM cita WHERE serviciomedico_id_servicioMedico = :id_servicioMedico AND fecha >= CURDATE()");
+        $citasFuturas = $this->search($data, false);
+        if ((int)($citasFuturas['total'] ?? 0) > 0) {
+            throw new \DomainException("No se puede eliminar el servicio porque tiene citas futuras asociadas.");
         }
     }
 
@@ -295,13 +359,17 @@ class ModeloServicios extends ModelBase
                 'id_servicioMedico' => $this->getIdServicioMedico()
             ];
 
-            $sql = "SELECT id_servicioMedico from serviciomedico where id_servicioMedico=:id_servicioMedico";
+            $sql = "SELECT id_servicioMedico, estado FROM serviciomedico where id_servicioMedico=:id_servicioMedico";
             $this->setSQL($sql);
 
             $validar  = $this->search($data, false);
 
             if ($validar == []) {
-                throw new \Exception("El id del paciente no existe");
+                throw new \Exception("El id del servicio no existe");
+            }
+
+            if (($validar['estado'] ?? '') === 'ACT') {
+                $this->validarServicioSinRelaciones();
             }
 
             $sql = "UPDATE serviciomedico SET estado = 'DES' WHERE id_servicioMedico =:id";
@@ -320,13 +388,27 @@ class ModeloServicios extends ModelBase
                 'id_servicioMedico' => $this->getIdServicioMedico()
             ];
 
-            $sql = "SELECT id_servicioMedico from serviciomedico where id_servicioMedico=:id_servicioMedico";
+            $sql = "SELECT id_servicioMedico, id_categoria, tipo, estado FROM serviciomedico where id_servicioMedico=:id_servicioMedico";
             $this->setSQL($sql);
 
             $validar  = $this->search($data, false);
 
             if ($validar == []) {
-                throw new \Exception("El id del paciente no existe");
+                throw new \Exception("El id del servicio no existe");
+            }
+
+            // No reactivar si ya hay otro servicio activo con la misma
+            // categoría y tipo (evita duplicados por la papelera).
+            if (($validar['estado'] ?? '') !== 'ACT') {
+                $this->setSQL("SELECT id_servicioMedico FROM serviciomedico WHERE id_categoria = :id_categoria AND tipo = :tipo AND estado = 'ACT' AND id_servicioMedico != :id_servicioMedico");
+                $duplicado = $this->search([
+                    'id_categoria' => $validar['id_categoria'],
+                    'tipo' => $validar['tipo'],
+                    'id_servicioMedico' => $validar['id_servicioMedico'],
+                ], false);
+                if (!empty($duplicado)) {
+                    throw new \DomainException("Ya existe un servicio activo con esa categoría y tipo. No se puede restablecer.");
+                }
             }
 
             $sql = "UPDATE serviciomedico SET estado = 'ACT' WHERE id_servicioMedico =:id";
@@ -393,7 +475,7 @@ class ModeloServicios extends ModelBase
     {
         $this->validarSesion($idUsuario);
         $this->validarCamposObligatorios([
-            $this->idCategoria,
+            $this->id_servicioMedico,
             $this->id_doctor,
         ], ' al asignar un servicio');
         return $this->insertarDoctorServicio();

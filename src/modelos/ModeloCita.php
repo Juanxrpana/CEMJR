@@ -329,6 +329,45 @@ class ModeloCita extends ModelBase
 		}
 	}
 
+	/**
+	 * Busca citas del mismo paciente con el mismo doctor en la misma fecha.
+	 * Es solo una advertencia: no bloquea el registro (el requerimiento pide
+	 * permitir continuar). Devuelve la primera coincidencia vigente.
+	 */
+	public function citasMismoDiaPacienteDoctor($idPaciente, $idDoctor, $fecha, $idCitaExcluir = 0)
+	{
+		try {
+			$data = [
+				'id_paciente' => (int)$idPaciente,
+				'id_doctor'   => (int)$idDoctor,
+				'fecha'       => $fecha,
+				'id_cita'     => (int)$idCitaExcluir
+			];
+
+			$sql = "SELECT c.id_cita, c.hora, c.estado,
+						TRIM(CONCAT(COALESCE(pe.nombre,''), ' ', COALESCE(pe.apellido,''))) AS doctor_nombre
+					FROM cita c
+					LEFT JOIN personal pe ON pe.id_personal = c.doctor
+					WHERE c.paciente_id_paciente = :id_paciente
+					  AND c.doctor = :id_doctor
+					  AND c.fecha = :fecha
+					  AND c.id_cita <> :id_cita
+					  AND (
+							c.estado IN ('Pendiente', 'Realizadas')
+							OR (c.estado = 'Reservado' AND c.creado_en >= NOW() - INTERVAL 5 MINUTE)
+					  )
+					ORDER BY c.hora ASC
+					LIMIT 1";
+
+			$this->setSQL($sql);
+			$resultado = $this->search($data, false);
+
+			return is_array($resultado) && !empty($resultado) ? $resultado : null;
+		} catch (\Exception $e) {
+			return null;
+		}
+	}
+
 	// ── PRIVADOS─────────────────────────────────────────
 
 	//devuelve el nombre del día en español según la base de datos.

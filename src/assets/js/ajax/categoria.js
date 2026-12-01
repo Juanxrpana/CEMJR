@@ -11,25 +11,12 @@ import { inicializarValidacionFormulario } from "../generic/expresionesModulares
 const url = "/Servicios";
 
 const formulario = document.getElementById("formularioCategoria");
-const openBotonModalServicio = document.getElementById(
-  "openBotonModalServicio",
-);
 const btnAgregarCategoria = document.getElementById("btnAgregarCategoria");
-const botonModalServicio = document.getElementById("botonModalServicio");
+const botonModalCategoria = document.getElementById("botonModalCategoria");
+const modalLabelCategorias = document.getElementById("modalLabelCategorias");
 const inputs = formulario.querySelectorAll(".input-validar");
-const exampleModalLabel = document.getElementById("modalLabelServicios");
-
-// modal categoria
-const modalCategoria = new bootstrap.Modal(
-  document.getElementById("modal-categoria"),
-);
-//modal agregar categoria
-const modalAgregarCategoria = new bootstrap.Modal(
-  document.getElementById("modalAgregarPatologias"),
-);
 
 //read
-
 const readCategory = async () => {
   try {
     const selector = ".exampleTableCategoria";
@@ -91,6 +78,7 @@ const readCategory = async () => {
     alertError("Error", error);
   }
 };
+
 //create
 const createcategory = async (form) => {
   try {
@@ -100,12 +88,10 @@ const createcategory = async (form) => {
       "POST",
       data,
     );
-    console.log(result);
     if (result.ok) {
       alertSuccess(result.message);
       form.reset();
-      modalAgregarCategoria.hide();
-      modalCategoria.show();
+      limpiarFormulario();
       readCategory();
     } else throw new Error(`${result.error}`);
   } catch (error) {
@@ -133,21 +119,22 @@ const deleteCategory = async (data) => {
   }
 };
 
-openBotonModalServicio.addEventListener("click", function () {
-  //objetos con todos los parametros de la funcion
+const limpiarFormulario = () => {
   const parametros = {
-    labelModal: exampleModalLabel,
-    textLabelModal: "Registrar Categoría",
+    labelModal: modalLabelCategorias,
+    textLabelModal: "Categorías",
     form: formulario,
-    modal: formulario.parentElement.parentElement.parentElement,
-    btnModal: botonModalServicio,
+    btnModal: botonModalCategoria,
     btnTextModal: "Registrar",
     inputs: inputs,
   };
   clearModalEnviar(parametros);
-});
+};
 
+// Una sola forma de abrir/gestionar categorías: el formulario inline del
+// mismo modal, sin anidar un segundo modal.
 btnAgregarCategoria?.addEventListener("click", function () {
+  limpiarFormulario();
   readCategory();
 });
 
@@ -156,16 +143,10 @@ let verificarFormulario = inicializarValidacionFormulario(formulario);
 formulario.addEventListener("submit", function (e) {
   e.preventDefault();
 
-  let inputsBuenos = [];
-  this.querySelectorAll(".input-validar").forEach((input) => {
-    if (input.parentElement.classList.contains("valido"))
-      inputsBuenos.push(true);
-  });
-
   let esValido = verificarFormulario();
 
   if (esValido) {
-    createcategory(this, inputsBuenos);
+    createcategory(this);
   } else {
     alertError(
       "Error",

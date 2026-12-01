@@ -9,6 +9,7 @@ class ModeloPacientes extends ModelBase
 	private $id_paciente, $nacionalidad, $cedula, $cedulaRegistrada, $nombre, $apellido, $telefono, $direccion, $fn, $genero;
 	// lista blanca de columnas permitidas
 	private $columnasPermitidas = ['id_paciente', 'cedula', 'nombre', 'apellido', 'telefono', 'direccion'];
+	private $columnasPermitidasHistorial = ['id_control', 'cedula', 'nombre_paciente', 'fecha_control', 'diagnostico', 'severidad', 'doctor_nombre'];
 	private $ordenesPermitidos = ['ASC', 'DESC'];
 
 	public function __construct($dbSystem = true)
@@ -21,7 +22,7 @@ class ModeloPacientes extends ModelBase
 	{
 		try {
 			
-			$sql = "SELECT id_paciente, nacionalidad, cedula, nombre, apellido, telefono, direccion, fn, genero 
+			$sql = "SELECT id_paciente, nacionalidad, cedula, nombre, apellido, telefono, direccion, fn, genero, estado_salud 
                 FROM paciente 
                 WHERE estado = 'ACT'";
 
@@ -56,17 +57,25 @@ class ModeloPacientes extends ModelBase
                         c.id_paciente,
                         p.cedula,
                         p.nacionalidad,
-                       CONCAT(p.nombre,' ',p.apellido) AS nombre_paciente,
+                        CONCAT(p.nombre,' ',p.apellido) AS nombre_paciente,
                         p.estado_salud,
-                        c.diagnostico
-                    FROM  control c
-                    JOIN  paciente p ON c.id_paciente = p.id_paciente";
+                        c.fecha_control,
+                        c.fechaRegreso,
+                        c.severidad,
+                        c.diagnostico,
+                        c.historiaclinica,
+                        c.medicamentosRecetados,
+                        TRIM(CONCAT(COALESCE(pe.nombre,''), ' ', COALESCE(pe.apellido,''))) AS doctor_nombre
+                    FROM control c
+                    INNER JOIN paciente p ON c.id_paciente = p.id_paciente
+                    LEFT JOIN personal pe ON pe.usuario = c.id_usuario
+                    WHERE c.estado = 'ACT'";
 			$data = [];
 			if (!empty($buscar)) {
-				$sql .= " AND (cedula LIKE :buscar OR nombre LIKE :buscar OR apellido LIKE :buscar)";
+				$sql .= " AND (p.cedula LIKE :buscar OR p.nombre LIKE :buscar OR p.apellido LIKE :buscar)";
 				$data['buscar'] = "%$buscar%";
 			}
-			$ordenColumna = in_array($ordenColumna, $this->columnasPermitidas) ? $ordenColumna : 'id_control';
+			$ordenColumna = in_array($ordenColumna, $this->columnasPermitidasHistorial) ? $ordenColumna : 'id_control';
 			$ordenDir = in_array(strtoupper($ordenDir), $this->ordenesPermitidos) ? $ordenDir : 'DESC';
 			$sql .= " ORDER BY {$ordenColumna} {$ordenDir} LIMIT :inicio, :limite";
 
@@ -76,7 +85,7 @@ class ModeloPacientes extends ModelBase
 
 			return $this->search($data);
 		} catch (\Exception $e) {
-			return $e;
+			return [];
 		}
 	}
 
@@ -84,7 +93,7 @@ class ModeloPacientes extends ModelBase
 	{
 		try {
 
-			$sql = "SELECT id_paciente, nacionalidad, cedula, nombre, apellido, telefono, direccion, fn, genero 
+			$sql = "SELECT id_paciente, nacionalidad, cedula, nombre, apellido, telefono, direccion, fn, genero, estado_salud 
                 FROM paciente 
                 WHERE estado = 'DES'";
 
@@ -132,9 +141,12 @@ class ModeloPacientes extends ModelBase
 	public function contarTotalHistorial($buscar = '')
 	{
 		$data = [];
-		$sql = "SELECT COUNT(*) as total FROM  control c JOIN  paciente p ON c.id_paciente = p.id_paciente";
+		$sql = "SELECT COUNT(*) as total
+                FROM control c
+                INNER JOIN paciente p ON c.id_paciente = p.id_paciente
+                WHERE c.estado = 'ACT'";
 		if (!empty($buscar)) {
-			$sql .= " AND (cedula LIKE :buscar OR nombre LIKE :buscar OR apellido LIKE :buscar)";
+			$sql .= " AND (p.cedula LIKE :buscar OR p.nombre LIKE :buscar OR p.apellido LIKE :buscar)";
 			$data['buscar'] = "%$buscar%";
 		}
 

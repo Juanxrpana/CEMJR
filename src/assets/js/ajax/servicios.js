@@ -110,6 +110,12 @@ const readServices = async () => {
       },
       { data: "tipo" },
       {
+        data: "doctores",
+        defaultContent: "",
+        render: (data) =>
+          data && String(data).trim() !== "" ? data : "Sin asignar",
+      },
+      {
         data: null,
         orderable: false,
         render: function (data, type, row) {

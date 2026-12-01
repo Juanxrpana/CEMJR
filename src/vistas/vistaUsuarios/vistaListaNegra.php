@@ -13,7 +13,17 @@
 
 
 
+    <input type="hidden" name="id_usuario" id="id_usuario_session" value="<?= $_SESSION['id_usuario'] ?>">
+    <input type="hidden" id="id_usuario_session_hash" value="<?= hashId((int)$_SESSION['id_usuario']) ?>">
+
+
     <div class="caja-contenedor-tabla fondo-tabla p-3 mb-3 m-auto " id="inicioClientes" style="width: 95%;">
+        <div class="alert alert-info m-3" role="status">
+            <strong>¿Qué es la lista negra?</strong>
+            La lista negra bloquea el acceso de la cuenta (estado <code>BLOQUED</code>).
+            No elimina al usuario, su historial ni sus datos. Para rehabilitarlo use el botón
+            <strong>Restablecer</strong>. No puede agregarse a sí mismo ni a un Superadmin.
+        </div>
         <div class="me-2 ps-3 col-12 d-flex flex-column flex-md-row justify-content-between align-items-center align-items-md-start">
             <div class="mb-2 mb-md-0 caja-btn-margin">
 
