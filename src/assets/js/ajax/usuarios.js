@@ -14,14 +14,14 @@ import { inicializarValidacionFormulario } from "../generic/expresionesModulares
 
 const url = "/Usuarios";
 
-const modalEditarUsuario = new bootstrap.Modal(
-  document.getElementById("modal-exampleEditar"),
-);
-const modalEditarPass = new bootstrap.Modal(
-  document.getElementById("modal-exampleEditarPass"),
-);
-
-const urlBase = document.getElementById("urlBase").value;
+const modalEditarUsuarioEl = document.getElementById("modal-exampleEditar");
+const modalEditarUsuario = modalEditarUsuarioEl
+  ? new bootstrap.Modal(modalEditarUsuarioEl)
+  : null;
+const modalEditarPassEl = document.getElementById("modal-exampleEditarPass");
+const modalEditarPass = modalEditarPassEl
+  ? new bootstrap.Modal(modalEditarPassEl)
+  : null;
 
 const activarMostrarContra = document.querySelectorAll(".mostrarPassword");
 const desMostrarContra = document.querySelectorAll(".ocultarPassword");
@@ -42,12 +42,15 @@ const usurioHiddenPass = document.getElementById("usurioHiddenPass");
 const btnEliminar = document.getElementById("btnEliminar");
 const formAgregarAdmin = document.getElementById("formAgregarAdmin");
 const id_rol_global = document.getElementById("id_rol_global").value;
-const modalInfoBoots = new bootstrap.Modal(
-  document.getElementById("modal-exampleMostrar"),
-);
+const modalInfoBootsEl = document.getElementById("modal-exampleMostrar");
+const modalInfoBoots = modalInfoBootsEl
+  ? new bootstrap.Modal(modalInfoBootsEl)
+  : null;
 const btnOpenModal = document.getElementById("btnOpenModal");
 const exampleModalLabel = document.getElementById("exampleModalLabelAdmin");
-const inputsAdmin = formAgregarAdmin.querySelectorAll(".input-validar");
+const inputsAdmin = formAgregarAdmin
+  ? formAgregarAdmin.querySelectorAll(".input-validar")
+  : [];
 const botonModal = document.getElementById("botonModal");
 const botonModalPass = document.getElementById("botonModalPass");
 
@@ -87,14 +90,20 @@ const readUser = async () => {
     else metodo = "administradoresAjax";
 
     const items = await executePetition(url + "/" + metodo, "GET");
+    if (!Array.isArray(items)) {
+      throw new Error(items?.error || "No se pudo cargar la lista de usuarios.");
+    }
+
+    const contenedorTarjetas = "cardContainer";
+
     let objValidationImg = {
       setImgWithFallback,
-      imgSrcDefecto: `${urlBase}../src/assets/images/img/imagen-generica.svg`,
+      imgSrcDefecto: "/src/assets/images/img/imagen-generica.svg",
     };
     const paginator = new Paginator(
       items,
       3,
-      "cardContainer",
+      contenedorTarjetas,
       "pagination",
       "searchInput",
       returnFragmentHtml,
@@ -138,10 +147,21 @@ const readUser = async () => {
 };
 
 //funciona para retirnar el html de las tarjetas
+const rutaImagenUsuario = (element) => {
+  const nombre = String(element?.imagen ?? "").trim();
+  const imagenesBase = ["doctor.png", "imagen-generica.svg"];
+
+  if (nombre === "" || imagenesBase.includes(nombre)) {
+    return `/src/assets/images/img/${encodeURIComponent(
+      nombre || "imagen-generica.svg",
+    )}`;
+  }
+
+  return `/src/assets/images/img_ingresadas_por_usuarios/usuarios/${element.id_usuario}_${encodeURIComponent(nombre)}`;
+};
+
 const returnFragmentHtml = (element) => {
-  const imagen = ["doctor.png", "imagen-generica.svg"].includes(element.imagen)
-    ? `${urlBase}../src/assets/images/img/${encodeURIComponent(element.imagen)}`
-    : `${urlBase}../src/assets/images/img_ingresadas_por_usuarios/usuarios/${element.id_usuario}_${encodeURIComponent(element.imagen)}`;
+  const imagen = rutaImagenUsuario(element);
   return ` <div class="card contenido mb-4 mx-3" style="width: 18rem;">
         <img src="${imagen}" class="card-img-top" style="width: 100%; height: 200px; object-fit: cover;" alt="Foto de ${element.user}">
         <div class="card-body">
@@ -157,7 +177,7 @@ const returnFragmentHtml = (element) => {
                                     }" data-rol="${
                                       element.id_rol
                                     }" data-rol-nombre="${String(element.rol || "").replace(/"/g, "&quot;")}"
-                                        data-img="${encodeURIComponent(element.imagen)}"
+                                        data-img="${encodeURIComponent(element.imagen || "imagen-generica.svg")}"
                                         data-bs-toggle="modal" data-bs-target="#modal-exampleMostrar">Mostrar</button>
         </div>
     </div>`;
@@ -166,40 +186,37 @@ const returnFragmentHtml = (element) => {
 //mostrar inof user
 
 const mostrarInfo = (id) => {
-  modalInfoBoots.show();
   const btn = document.querySelector(`.botones-mostrar[data-index="${id}"]`);
-  const card = btn.closest(".card");
+  const card = btn?.closest(".card");
+  if (!btn || !card) return;
+
+  // En la vista de administradores el modal de información puede no existir
+  // si la tarjeta se pinta en otro contenedor. No debe lanzar "undefined".
+  modalInfoBoots?.show();
+
   const nombreImagen = decodeURIComponent(btn.getAttribute("data-img") || "");
-  const src = ["doctor.png", "imagen-generica.svg"].includes(nombreImagen)
-    ? `${urlBase}../src/assets/images/img/${encodeURIComponent(nombreImagen)}`
-    : `${urlBase}../src/assets/images/img_ingresadas_por_usuarios/usuarios/${btn.getAttribute("data-index")}_${encodeURIComponent(nombreImagen)}`;
-  const imagenAlternativa = `${urlBase}../src/assets/images/img/imagen-generica.svg`;
+  const src = ["doctor.png", "imagen-generica.svg"].includes(nombreImagen) || !nombreImagen
+    ? `/src/assets/images/img/${encodeURIComponent(nombreImagen || "imagen-generica.svg")}`
+    : `/src/assets/images/img_ingresadas_por_usuarios/usuarios/${btn.getAttribute("data-index")}_${encodeURIComponent(nombreImagen)}`;
+  const imagenAlternativa = "/src/assets/images/img/imagen-generica.svg";
 
-  contenedorImgEditar.classList.remove("d-none");
+  contenedorImgEditar?.classList.remove("d-none");
 
-  setImgWithFallback(
-    imgInfo,
-    src,
-    imagenAlternativa,
-  );
-  setImgWithFallback(
-    imgEditar,
-    src,
-    imagenAlternativa,
-  );
+  setImgWithFallback(imgInfo, src, imagenAlternativa);
+  setImgWithFallback(imgEditar, src, imagenAlternativa);
 
-  nameUser = card.querySelector(".user-name").innerText;
-  nombreAndApellido = card.querySelector(".name-apellido").innerText;
+  nameUser = card.querySelector(".user-name")?.innerText ?? "";
+  nombreAndApellido = card.querySelector(".name-apellido")?.innerText ?? "";
 
-  dataInfo[0].innerText = nameUser;
-  dataInfo[1].innerText = nombreAndApellido;
+  if (dataInfo[0]) dataInfo[0].innerText = nameUser;
+  if (dataInfo[1]) dataInfo[1].innerText = nombreAndApellido;
 
-  const inputsEdi = formEdiUsuario.querySelectorAll(".input-validar");
-  inputsEdi[1].value = nameUser.slice(9);
+  const inputsEdi = formEdiUsuario?.querySelectorAll(".input-validar") ?? [];
+  if (inputsEdi[1]) inputsEdi[1].value = nameUser.slice(9);
 
-  usuarioRegistrado.value = nameUser.slice(9);
-  id_usuario.value = btn.getAttribute("data-index");
-  usurioHiddenPass.value = nameUser.slice(9);
+  if (usuarioRegistrado) usuarioRegistrado.value = nameUser.slice(9);
+  if (id_usuario) id_usuario.value = btn.getAttribute("data-index");
+  if (usurioHiddenPass) usurioHiddenPass.value = nameUser.slice(9);
 
   const selectRol = document.getElementById("rolEditarUsuario");
   if (selectRol) {
@@ -220,7 +237,7 @@ const mostrarInfo = (id) => {
         : "";
   }
 
-  btnEliminar.setAttribute("data-index", btn.getAttribute("data-index"));
+  btnEliminar?.setAttribute("data-index", btn.getAttribute("data-index"));
 
   //llenar de una vez el modal de editar
   inputsEdi.forEach((inp) => {
@@ -263,8 +280,8 @@ const updateUser = async (form) => {
         inputImagen.value = "";
         inputImagen.dispatchEvent(new Event("change", { bubbles: true }));
       }
-      modalInfoBoots.hide();
-      modalEditarUsuario.hide();
+      modalInfoBoots?.hide();
+      modalEditarUsuario?.hide();
       readUser();
     } else throw new Error(`${result.error}`);
   } catch (error) {
@@ -285,7 +302,7 @@ const updateUserPass = async (form) => {
     if (result.ok) {
       alertSuccess(result.message);
       readUser();
-      modalEditarPass.hide();
+      modalEditarPass?.hide();
     } else throw new Error(`${result.error}`);
   } catch (error) {
     alertError("Error", error);
@@ -306,7 +323,7 @@ const deleteUser = async (data) => {
     );
     if (result.ok) {
       alertSuccess(result.message);
-      modalInfoBoots.hide();
+      modalInfoBoots?.hide();
       readUser();
     } else throw new Error(`${result.error}`);
   } catch (error) {
@@ -329,7 +346,7 @@ desMostrarContra.forEach((des) => {
   });
 });
 
-btnOpenModal.addEventListener("click", function () {
+btnOpenModal?.addEventListener("click", function () {
   //objetos con todos los parametros de la funcion
   const parametros = {
     labelModal: exampleModalLabel,
@@ -343,19 +360,24 @@ btnOpenModal.addEventListener("click", function () {
   clearModalEnviar(parametros);
 });
 
-botonModal.addEventListener("click", function () {
+botonModal?.addEventListener("click", function () {
   contenedorImg.classList.add("d-none");
 });
 
-let verificarFormularioEdi = inicializarValidacionFormulario(formEdiUsuario);
-let verificarFormularioPass = inicializarValidacionFormulario(formEdiPass);
-let verificarFormularioAdmin =
-  inicializarValidacionFormulario(formAgregarAdmin);
+let verificarFormularioEdi = formEdiUsuario
+  ? inicializarValidacionFormulario(formEdiUsuario)
+  : null;
+let verificarFormularioPass = formEdiPass
+  ? inicializarValidacionFormulario(formEdiPass)
+  : null;
+let verificarFormularioAdmin = formAgregarAdmin
+  ? inicializarValidacionFormulario(formAgregarAdmin)
+  : null;
 
-formEdiUsuario.addEventListener("submit", function (e) {
+formEdiUsuario?.addEventListener("submit", function (e) {
   e.preventDefault();
 
-  let esValido = verificarFormularioEdi();
+  let esValido = verificarFormularioEdi ? verificarFormularioEdi() : false;
 
   if (esValido) {
     console.log("editar");
@@ -368,10 +390,10 @@ formEdiUsuario.addEventListener("submit", function (e) {
   }
 });
 
-formEdiPass.addEventListener("submit", function (e) {
+formEdiPass?.addEventListener("submit", function (e) {
   e.preventDefault();
 
-  let esValido = verificarFormularioPass();
+  let esValido = verificarFormularioPass ? verificarFormularioPass() : false;
 
   if (esValido) {
     updateUserPass(this);
@@ -383,10 +405,10 @@ formEdiPass.addEventListener("submit", function (e) {
   }
 });
 
-formAgregarAdmin.addEventListener("submit", function (e) {
+formAgregarAdmin?.addEventListener("submit", function (e) {
   e.preventDefault();
 
-  let esValido = verificarFormularioAdmin();
+  let esValido = verificarFormularioAdmin ? verificarFormularioAdmin() : false;
 
   if (esValido) {
     createUser(this);

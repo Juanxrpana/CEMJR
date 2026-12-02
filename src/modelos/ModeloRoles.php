@@ -338,6 +338,28 @@ class ModeloRoles extends ModelBase
     }
 
     /**
+     * Indica si el rol puede administrar la lista negra.
+     * Se incluyen Administrador/Admin y Superadmin por nombre, sin depender
+     * de ids fijos que puedan variar entre instalaciones.
+     */
+    public function puedeGestionarBlacklist($idRol = null): bool
+    {
+        $id = (int)($idRol ?? $this->getIdRol());
+        if ($id <= 0) {
+            return false;
+        }
+
+        $this->setSQL("SELECT nombre FROM rol WHERE id_rol = :id_rol");
+        $rol = $this->search(['id_rol' => $id], false);
+        if (empty($rol)) {
+            return false;
+        }
+
+        $nombre = strtolower(trim((string)$rol['nombre']));
+        return in_array($nombre, ['administrador', 'admin', 'superadmin'], true);
+    }
+
+    /**
      * Cantidad de usuarios (de cualquier estado) que tienen asignado el rol.
      * Se usa para impedir que un rol con usuarios quede huérfano al eliminarlo.
      */

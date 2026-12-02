@@ -90,8 +90,28 @@ function administradoresAjax()
     echo json_encode($sanetizacion->sanitizeRecursive($modeloUsuarios->selectAdmin()));
 }
 
+/**
+ * Administrador y Superadmin pueden administrar la lista negra.
+ * Se comprueba por nombre de rol para no depender de un id fijo.
+ */
+function usuariosPuedeGestionarBlacklist(): bool
+{
+    $idRol = (int)($_SESSION['id_rol'] ?? 0);
+    if ($idRol <= 0) {
+        return false;
+    }
+
+    $modeloRoles = new ModeloRoles();
+    return $modeloRoles->puedeGestionarBlacklist($idRol);
+}
+
 function listaNegra()
 {
+    if (!usuariosPuedeGestionarBlacklist()) {
+        header('location: /Inicio/inicio/permiso');
+        exit;
+    }
+
     $vistaActiva = "listaNegra";
     require_once './src/vistas/vistaUsuarios/vistaListaNegra.php';
 }
@@ -173,6 +193,12 @@ function addUserBlackList()
         }
         $idUsuario = $_SESSION['id_usuario'];
 
+        if (!usuariosPuedeGestionarBlacklist()) {
+            http_response_code(403);
+            echo json_encode(['ok' => false, 'error' => 'Solo el Administrador o Superadmin puede agregar usuarios a la lista negra.']);
+            exit;
+        }
+
         $modeloUsuarios = new ModeloUsuarios();
         $modeloBitacora = new ModeloBitacora();
         $modeloRoles = new ModeloRoles();
@@ -240,6 +266,12 @@ function removeBlackList()
         }
 
         $idUsuario = $_SESSION['id_usuario'];
+
+        if (!usuariosPuedeGestionarBlacklist()) {
+            http_response_code(403);
+            echo json_encode(['ok' => false, 'error' => 'Solo el Administrador o Superadmin puede quitar usuarios de la lista negra.']);
+            exit;
+        }
 
         $modeloUsuarios = new ModeloUsuarios();
         $modeloBitacora = new ModeloBitacora();

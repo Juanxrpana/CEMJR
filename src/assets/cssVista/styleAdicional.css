@@ -364,3 +364,21 @@
     background-color: var(--color-bg-card);
     color: var(--color-text-card);
 }
+
+/* Facturación: los pasos de pago/verificación deben desplazarse dentro del
+   modal y dejar siempre visible el pie con el botón Siguiente. */
+#modal-cliente .modal-content.agregar > .form-modal,
+#modal-pago .modal-content.agregar > .form-modal,
+#modal-validacion .modal-content.agregar > .form-modal {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-right: 0.35rem;
+}
+
+#modal-cliente .modal-content.agregar,
+#modal-pago .modal-content.agregar,
+#modal-validacion .modal-content.agregar {
+    max-height: calc(100dvh - 2rem);
+}

@@ -17,6 +17,11 @@ $menuPuede = array_fill_keys($modulosAutorizados, true);
 $menuTieneAccesoInsumos = isset($menuPuede['Insumos']) || isset($menuPuede['Entrada']) || isset($menuPuede['Proveedores']);
 $menuTieneAccesoUsuarios = isset($menuPuede['Usuarios']) || isset($menuPuede['Roles']);
 $menuTieneAccesoMantenimiento = isset($menuPuede['Mantenimiento']) || isset($menuPuede['Bitacora']) || isset($menuPuede['Usuarios']);
+$menuPuedeBlacklist = false;
+if (!empty($_SESSION['id_rol'])) {
+	$modeloRolesMenu = new \App\modelos\ModeloRoles(false);
+	$menuPuedeBlacklist = $modeloRolesMenu->puedeGestionarBlacklist((int)$_SESSION['id_rol']);
+}
 
 $urlBase = "";
 if (!empty($parametro)) {
@@ -350,7 +355,7 @@ if (!empty($parametro)) {
 				<a class="nav-link mx-5 <?= in_array(($vistaActiva ?? ''), ['bitacoraUsuario', 'bitacoraAdmin'], true) ? 'active' : '' ?>" href="/Bitacora/bitacoraUsuario" uk-tooltip="Bitacora">Bitácora</a>
 				<?php endif; ?>
 
-				<?php if (isset($menuPuede['Usuarios'])): ?>
+				<?php if (isset($menuPuede['Usuarios']) && $menuPuedeBlacklist): ?>
 				<a class="nav-link mx-5 <?= ($vistaActiva ?? '') === 'listaNegra' ? 'active' : '' ?>" href="/Usuarios/listaNegra" uk-tooltip="Lista Negra">Lista Negra</a>
 				<?php endif; ?>
 

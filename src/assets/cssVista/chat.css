@@ -376,6 +376,22 @@
     align-items: center;
     gap: 0.35rem;
     flex-shrink: 0;
+    transition: transform var(--dur-fast) var(--ease),
+                background-color var(--dur-fast) var(--ease);
+}
+
+/* El botón de enviar no debe volverse blanco al pasar el mouse (antes lo
+   hacía por .btn-modals:hover). Se mantiene el azul y se anima el tamaño. */
+.chat-enviar:hover,
+.chat-enviar:focus-visible {
+    background-color: var(--color-primary) !important;
+    border-color: var(--color-primary) !important;
+    color: #ffffff !important;
+    transform: scale(1.05);
+}
+
+.chat-enviar:active {
+    transform: scale(0.96);
 }
 
 .chat-ayuda-texto {

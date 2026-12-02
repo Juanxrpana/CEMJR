@@ -758,6 +758,7 @@ export const hasPermision = async (id_rol, module, permision, btns) => {
 
 //esta es para iniciar
 export const initLoaderButton = (btn) => {
+  if (!btn) return;
   btn.innerText = "Cargando...";
   btn.setAttribute("type", "button");
   btn.setAttribute("disabled", true);
@@ -765,6 +766,7 @@ export const initLoaderButton = (btn) => {
 
 //esta para finaliZar el loader
 export const finallyLoaderButton = (btn, textButton = "Registrar") => {
+  if (!btn) return;
   btn.innerText = textButton;
   btn.setAttribute("type", "submit");
   btn.removeAttribute("disabled");
@@ -785,6 +787,12 @@ export const setImgWithFallback = (
   };
 
   imgElement.src = src && src.trim() !== "" ? src : fallbackSrc;
+
+  // Si el navegador ya intentó cargar la imagen rota desde caché, onerror
+  // puede no volver a dispararse. complete + naturalWidth === 0 lo detecta.
+  if (imgElement.complete && imgElement.naturalWidth === 0) {
+    imgElement.src = fallbackSrc;
+  }
 };
 
 // Objeto interno invisible para almacenar los hilos de los temporizadores en memoria

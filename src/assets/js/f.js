@@ -972,15 +972,24 @@ addEventListener("DOMContentLoaded", async function () {
 
   const addInsumoTable = (id_insumo) => {
     const card = document.querySelector(`.card-insumo[data-index="${id_insumo}"]`);
-    if (!card) return;
+    if (!card) {
+      alertError("Error", "No se encontró el insumo seleccionado. Vuelva a abrir el catálogo.");
+      return;
+    }
 
-    const cantidad = parseInt(card.querySelector(".cantidadDisplay").value);
+    const cantidadInput = card.querySelector(".cantidadDisplay");
+    const cantidad = parseInt(cantidadInput?.value ?? "0", 10);
     const id = card.getAttribute("data-index");
-    const nombre = card.querySelector(".title-insumo").innerText;
+    const nombre = card.querySelector(".title-insumo")?.innerText ?? "insumo";
     const precio = card.getAttribute("data-precio");
     const iva = card.getAttribute("iva");
     const medida = card.getAttribute("data-medida");
-    const stockDisponible = parseInt(card.getAttribute("data-cantidad"));
+    const stockDisponible = parseInt(card.getAttribute("data-cantidad"), 10);
+
+    if (!Number.isFinite(cantidad) || cantidad <= 0) {
+      alertError("Error", "Indique una cantidad mayor a cero.");
+      return;
+    }
 
     if (cantidad > 0 && cantidad <= stockDisponible) {
       insertarInsumoSeleccionado(id, cantidad, nombre, precio, iva, medida);
@@ -1051,6 +1060,7 @@ addEventListener("DOMContentLoaded", async function () {
                                 </svg>
                             </span>
                         </div>
+                        <p class="equivalente-moneda small mb-0"></p>
 
                         
 </div>
@@ -1088,6 +1098,19 @@ addEventListener("DOMContentLoaded", async function () {
         }
         input.value = valor;
         card.classList.toggle("seleccionada", valor > 0);
+
+        // Mostrar el equivalente en Bs del total de la cantidad elegida.
+        const equivalencia = card.querySelector(".equivalente-moneda");
+        if (equivalencia) {
+          const precioUnitario = precioUnitarioInsumo({
+            precio: num(input.getAttribute("data-precio")),
+            iva: input.getAttribute("data-iva"),
+          });
+          const totalBs = Math.round(
+            divisaABs(precioUnitario) * valor * 100,
+          ) / 100;
+          equivalencia.innerHTML = `Total: ${montoDualHTML(totalBs, TIPO_CAMBIO, "BS")}`;
+        }
       };
 
       input.addEventListener("input", actualizarEstado);
@@ -1501,10 +1524,9 @@ addEventListener("DOMContentLoaded", async function () {
   const formatearMontoLinea = (linea) => {
     if (!linea || !linea.montoCent) return "";
     if (linea.moneda === "USD") {
-      // 4 decimales: con 2, el ida y vuelta USD -> Bs -> USD movía el importe
-      // varios bolívares por el redondeo.
+      // Visualización en dólares con 2 decimales, igual que el resto del sistema.
       return TIPO_CAMBIO > 0
-        ? valorEditable(deCentimos(linea.montoCent) / TIPO_CAMBIO, 4)
+        ? valorEditable(deCentimos(linea.montoCent) / TIPO_CAMBIO, 2)
         : "";
     }
     return valorEditable(deCentimos(linea.montoCent), 2);
@@ -1526,27 +1548,40 @@ addEventListener("DOMContentLoaded", async function () {
     const destino = byId(idDestino);
     if (!destino) return;
 
-    const actual = Array.from(document.querySelectorAll(".modal.show")).find(
+    const abiertos = Array.from(document.querySelectorAll(".modal.show")).filter(
       (modal) => modal !== destino,
     );
 
     let abierto = false;
     const abrir = () => {
       if (abierto) return;
+      // Nunca abrir el siguiente paso encima de otro modal que siga visible.
+      if (document.querySelector(".modal.show:not(.modal-stack-permitido)")) return;
       abierto = true;
       bootstrap.Modal.getOrCreateInstance(destino).show();
     };
 
-    if (!actual) {
+    if (abiertos.length === 0) {
       abrir();
       return;
     }
 
-    actual.addEventListener("hidden.bs.modal", abrir, { once: true });
-    bootstrap.Modal.getOrCreateInstance(actual).hide();
-    // Red de seguridad: si la animación no dispara el evento (modal ya
-    // oculto), el destino se abre igualmente.
-    window.setTimeout(abrir, 600);
+    let pendientes = abiertos.length;
+    const alOcultar = () => {
+      pendientes--;
+      if (pendientes <= 0) abrir();
+    };
+
+    abiertos.forEach((modal) => {
+      modal.addEventListener("hidden.bs.modal", alOcultar, { once: true });
+      bootstrap.Modal.getOrCreateInstance(modal).hide();
+    });
+
+    // Red de seguridad: sólo abre si Bootstrap ya terminó de ocultar todos.
+    window.setTimeout(() => {
+      if (pendientes > 0) return;
+      abrir();
+    }, 900);
   };
 
   // ── Selección de métodos ─────────────────────────────────────────────
