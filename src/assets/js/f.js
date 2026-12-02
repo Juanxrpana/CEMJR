@@ -1544,7 +1544,12 @@ addEventListener("DOMContentLoaded", async function () {
    * abiertos a la vez: al abrirlos en paralelo el backdrop queda huérfano y
    * el <body> pierde `modal-open` (la página de atrás se puede desplazar).
    */
+  // Evita que dos clics seguidos abran dos modales durante la transición.
+  let cambioModalEnCurso = false;
+
   const abrirModalSecuencial = (idDestino) => {
+    if (cambioModalEnCurso) return;
+
     const destino = byId(idDestino);
     if (!destino) return;
 
@@ -1555,8 +1560,6 @@ addEventListener("DOMContentLoaded", async function () {
     let abierto = false;
     const abrir = () => {
       if (abierto) return;
-      // Nunca abrir el siguiente paso encima de otro modal que siga visible.
-      if (document.querySelector(".modal.show:not(.modal-stack-permitido)")) return;
       abierto = true;
       bootstrap.Modal.getOrCreateInstance(destino).show();
     };
@@ -1566,10 +1569,17 @@ addEventListener("DOMContentLoaded", async function () {
       return;
     }
 
+    cambioModalEnCurso = true;
+
     let pendientes = abiertos.length;
+    const terminar = () => {
+      cambioModalEnCurso = false;
+      abrir();
+    };
+
     const alOcultar = () => {
       pendientes--;
-      if (pendientes <= 0) abrir();
+      if (pendientes <= 0) terminar();
     };
 
     abiertos.forEach((modal) => {
@@ -1580,7 +1590,7 @@ addEventListener("DOMContentLoaded", async function () {
     // Red de seguridad: sólo abre si Bootstrap ya terminó de ocultar todos.
     window.setTimeout(() => {
       if (pendientes > 0) return;
-      abrir();
+      terminar();
     }, 900);
   };
 

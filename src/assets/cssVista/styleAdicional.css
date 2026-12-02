@@ -379,8 +379,28 @@
 
 #modal-cliente .modal-content.agregar,
 #modal-pago .modal-content.agregar,
-#modal-validacion .modal-content.agregar {
+#modal-validacion .modal-content.agregar,
+#modal-confirmacion .modal-content.agregar {
     max-height: calc(100dvh - 2rem);
+}
+
+/* El formulario de confirmación contiene el body y el footer: debe ser el
+   contenedor flex para que el body haga scroll y el footer quede visible. */
+#modal-confirmacion .modal-content.agregar > form {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+#modal-confirmacion .modal-content.agregar > form > .modal-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+#modal-confirmacion .modal-content.agregar > form > .modal-footer {
+    flex-shrink: 0;
 }
 
 /* Tarjetas de servicios e insumos: misma altura y acción al pie. */
