@@ -382,3 +382,22 @@
 #modal-validacion .modal-content.agregar {
     max-height: calc(100dvh - 2rem);
 }
+
+/* Tarjetas de servicios e insumos: misma altura y acción al pie. */
+#div-modal-servicio > .card-servicio,
+#div-modal-insumo .card-insumo {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+}
+
+#div-modal-servicio > .card-servicio .botones-mostrar,
+#div-modal-insumo .card-insumo .botones-mostrar {
+    margin-top: auto;
+    margin-bottom: 0;
+    width: 100%;
+}
+
+#div-modal-insumo .card-insumo > .p-3 {
+    flex: 1 1 auto;
+}

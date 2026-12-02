@@ -8,7 +8,7 @@
 
 
 <div class="modal fade" id="modal-agregar" tabindex="-1" aria-labelledby="modalBaseDatosLabel" aria-hidden="true">
-  <div class="modal-dialog modal-xl">
+  <div class="modal-dialog modal-xl modal-dialog-scrollable">
     <div class="modal-content  tamaño-modal ">
       <div class="modal-header">
         <div class="fw-bolder d-flex" id="staticBackdropLabel">
@@ -85,7 +85,7 @@
 
 <div class="modal fade" id="modal-agregar-insumos" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1"
   aria-hidden="true">
-  <div class="modal-dialog modal-xl">
+  <div class="modal-dialog modal-xl modal-dialog-scrollable">
     <div class="modal-content tamaño-modal">
       <div class="modal-header">
         <div class="fw-bolder d-flex" id="staticBackdropLabel">
@@ -191,7 +191,7 @@
       </div>
 
 
-      <div class="form-modal mt-2" id="inputCom">
+      <div class="form-modal modal-body mt-2" id="inputCom">
 
 
         <div class="form-check form-switch d-flex align-items-center">
@@ -289,7 +289,7 @@
       </div>
 
 
-      <div class="form-modal" id="body-modal-pago">
+      <div class="form-modal modal-body" id="body-modal-pago">
 
         <!-- Resumen fijo del cobro: el total y la tasa se ven mientras se
              eligen los métodos, sin depender de la pantalla que queda detrás. -->
@@ -356,7 +356,7 @@
 
       <div class="alert alert-primary p-1 text-center m-auto alerta-varios-metodos d-none" id="alertaValidacion" style="width: 96%;"></div>
 
-      <div class="form-modal mt-2" id="divModalValidacion">
+      <div class="form-modal modal-body mt-2" id="divModalValidacion">
 
         <!-- Punto de control del cobro: total, pagado, pendiente y vuelto,
              siempre en las dos monedas (guía de flujo de pago). -->

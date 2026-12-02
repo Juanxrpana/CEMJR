@@ -956,7 +956,7 @@ body,
 [data-theme="dark"] .btn-modals:hover,
 [data-theme="dark"] .btn-modals-cancelar:hover {
     background-color: var(--color-surface);
-    color: var(--color-text-card);
+    color: var(--color-text-card) !important;
 }
 
 [data-theme="dark"] .input-custom.valido {
@@ -999,4 +999,47 @@ body,
 
 [data-theme="dark"] .border {
     border-color: var(--color-border) !important;
+}
+
+/* Pestañas de Bitácora: en oscuro Bootstrap las deja con fondo/texto claro. */
+[data-theme="dark"] #bitacoraTabs {
+    border-bottom-color: var(--color-border);
+}
+
+[data-theme="dark"] #bitacoraTabs .nav-link {
+    color: var(--color-text-card);
+    background-color: transparent;
+    border-color: transparent;
+}
+
+[data-theme="dark"] #bitacoraTabs .nav-link:hover,
+[data-theme="dark"] #bitacoraTabs .nav-link:focus {
+    color: #ffffff;
+    background-color: var(--color-surface);
+    border-color: var(--color-border);
+}
+
+[data-theme="dark"] #bitacoraTabs .nav-link.active {
+    color: #ffffff;
+    background-color: var(--color-bg-card);
+    border-color: var(--color-border) var(--color-border) var(--color-bg-card);
+}
+
+/* Tarjetas de catálogos (usuarios/insumos): altura uniforme y acción al pie. */
+#cardContainer > .card {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+}
+
+#cardContainer > .card .card-body {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+}
+
+#cardContainer > .card .botones-mostrar {
+    margin-top: auto;
+    margin-bottom: 0;
+    width: 100%;
 }

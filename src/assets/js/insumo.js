@@ -26,7 +26,6 @@ addEventListener("DOMContentLoaded", function () {
 
   const divTarjetsInsumo = document.getElementById("div-tarjets");
   const formInsumos = document.getElementById("modalAgregarInsumos");
-  const inputEditar = formInsumos.querySelectorAll(".campo-editar");
 
   const contenedorImgEditar = document.getElementById("contenedor-img-editar");
   const imgEditar = document.getElementById("imgEditar");
@@ -86,85 +85,101 @@ addEventListener("DOMContentLoaded", function () {
   };
 
   const infoInsumos = async (id_insumo) => {
-    let peticion = await fetch(
-      "/Insumos/info/" + id_insumo,
-    );
-    let resultado = await peticion.json();
-    let parrafos = document.querySelectorAll(".parrafo");
-    console.log(resultado);
-    let srcImg = "";
-    resultado["insumo"].forEach((res, index) => {
-      console.log(res.nombre);
-      srcImg = res.imagen;
-      parrafos[0].innerText = `${res.nombre}`;
-      parrafos[1].innerText = `${res.descripcion}`;
-      parrafos[2].innerText = `${res.marca}`;
-      parrafos[3].innerText = `${res.precio * parseFloat(resultado["dolar"])} BS`;
-      parrafos[4].innerText = `${parseFloat(res.precio)} $`;
-      parrafos[5].innerText = `${res.iva ? "Contiene IVA" : "Excento de IVA"}`;
-      parrafos[6].innerText = `${resultado["vencimiento"][index].fechaDeVencimiento}`;
+    try {
+      let peticion = await fetch("/Insumos/info/" + id_insumo);
+      if (!peticion.ok) {
+        throw new Error(`No se pudo cargar el insumo (HTTP ${peticion.status}).`);
+      }
 
-      // inputEditar[0].value = res.id_insumo;
-      inputEditar[1].value = res.nombre;
-      inputEditar[2].value = res.descripcion;
-      inputEditar[3].value = res.marca;
-      inputEditar[4].value = res.medida;
-      inputEditar[5].value = resultado["vencimiento"][index].fechaDeVencimiento;
-      inputEditar[6].value = res.stockMinimo;
+      let resultado = await peticion.json();
+      const insumos = Array.isArray(resultado?.insumo) ? resultado.insumo : [];
+      const vencimientos = Array.isArray(resultado?.vencimiento)
+        ? resultado.vencimiento
+        : [];
 
-      formInsumos.querySelectorAll(".input-validar").forEach((inp) => {
-        let divParent = inp.closest(".campo-custom");
+      if (insumos.length === 0) {
+        throw new Error(resultado?.error || "El insumo no tiene información disponible.");
+      }
 
-        if (!inp.classList.contains("campo-editar")) {
-          divParent.classList.add("d-none");
+      let parrafos = document.querySelectorAll(".parrafo");
+      let srcImg = "";
 
-          //le coloco d-none a los label tambien
-          divParent.previousElementSibling.classList.add("d-none");
-          inp.parentElement.classList.add("valido");
-        } else {
-          // se activa la validacion con todos excepto con el inputt de la imagen
-          if (inp.getAttribute("type") == "file") {
-            console.log(inp.parentElement);
-            inp.parentElement.classList.add("valido");
-            // divParent.classList.add("valido");
-          } else {
-            inp.dispatchEvent(new Event("keyup", { bubbles: true }));
-          }
+      insumos.forEach((res, index) => {
+        const vencimiento = vencimientos[index] || {};
+        srcImg = res.imagen || "imagen-generica.svg";
+
+        if (parrafos[0]) parrafos[0].innerText = `${res.nombre ?? ""}`;
+        if (parrafos[1]) parrafos[1].innerText = `${res.descripcion ?? ""}`;
+        if (parrafos[2]) parrafos[2].innerText = `${res.marca ?? ""}`;
+        if (parrafos[3]) {
+          parrafos[3].innerText = `${(Number(res.precio) || 0) * (Number(resultado.dolar) || 0)} BS`;
         }
+        if (parrafos[4]) parrafos[4].innerText = `${Number(res.precio) || 0} $`;
+        if (parrafos[5]) parrafos[5].innerText = res.iva ? "Contiene IVA" : "Excento de IVA";
+        if (parrafos[6]) parrafos[6].innerText = `${vencimiento.fechaDeVencimiento ?? "—"}`;
+
+        // Se buscan por name y no por posición: si se agrega/reordena un campo
+        // en el modal, la edición sigue trayendo los datos correctos.
+        const setCampoEditar = (name, value) => {
+          const campo = formInsumos.querySelector(`[name="${name}"]`);
+          if (campo) campo.value = value ?? "";
+        };
+
+        setCampoEditar("nombre", res.nombre);
+        setCampoEditar("descripcion", res.descripcion);
+        setCampoEditar("marca", res.marca);
+        setCampoEditar("medida", res.medida);
+        setCampoEditar("fechaDeVencimiento", vencimiento.fechaDeVencimiento);
+        setCampoEditar("stockMinimo", res.stockMinimo);
+
+        formInsumos.querySelectorAll(".input-validar").forEach((inp) => {
+          let divParent = inp.closest(".campo-custom");
+
+          if (!inp.classList.contains("campo-editar")) {
+            divParent?.classList.add("d-none");
+            divParent?.previousElementSibling?.classList.add("d-none");
+            inp.parentElement.classList.add("valido");
+          } else {
+            if (inp.getAttribute("type") == "file") {
+              inp.parentElement.classList.add("valido");
+            } else {
+              inp.dispatchEvent(new Event("keyup", { bubbles: true }));
+            }
+          }
+        });
+
+        contenedorImg.classList.add("d-none");
+        contenedorImgEditar.classList.remove("d-none");
+        const rutaImagen = srcImg === "imagen-generica.svg"
+          ? `${urlBase}../src/assets/images/img/imagen-generica.svg`
+          : `${urlBase}../src/assets/images/img_ingresadas_por_usuarios/insumos/${encodeURIComponent(srcImg)}`;
+        setImgWithFallback(
+          imgEditar,
+          rutaImagen,
+          `${urlBase}../src/assets/images/img/imagen-generica.svg`,
+        );
+
+        document
+          .querySelector(".btn-eliminar")
+          ?.setAttribute("data-index", res.id_insumo);
+
+        idInsumoOculto.value = id_insumo;
+        formInsumos.classList.add("editar");
+
+        document.getElementById("vencimiento")?.classList.add("d-none");
+        document
+          .getElementById("vencimiento")
+          ?.querySelector(".input-custom")
+          ?.classList.add("valido");
+        contenedorImgEditar.classList.remove("d-none");
+
+        modalLabelInsumos.innerText = "Modificar Insumos";
+        btnModalInsumos.innerText = "Modificar";
       });
-
-      contenedorImg.classList.add("d-none");
-      //ahora gestionar la imagen del insumo es decir mostrar un previsualizacion en el modal de editar
-      contenedorImgEditar.classList.remove("d-none");
-      const rutaImagen = srcImg === "imagen-generica.svg"
-        ? `${urlBase}../src/assets/images/img/imagen-generica.svg`
-        : `${urlBase}../src/assets/images/img_ingresadas_por_usuarios/insumos/${encodeURIComponent(srcImg)}`;
-      setImgWithFallback(
-        imgEditar,
-        rutaImagen,
-        `${urlBase}../src/assets/images/img/imagen-generica.svg`,
-      );
-
-      document
-        .querySelector(".btn-eliminar")
-        .setAttribute("data-index", res.id_insumo);
-
-      //darle el valaor del id al input
-      idInsumoOculto.value = id_insumo;
-
-      //agregar la clase editar al formulario
-      formInsumos.classList.add("editar");
-
-      document.getElementById("vencimiento").classList.add("d-none");
-      document
-        .getElementById("vencimiento")
-        .querySelector(".input-custom")
-        .classList.add("valido");
-      contenedorImgEditar.classList.remove("d-none");
-
-      modalLabelInsumos.innerText = "Modificar Insumos";
-      btnModalInsumos.innerText = "Modificar";
-    });
+    } catch (error) {
+      console.error("Error al cargar insumo para editar:", error);
+      alertError("Error", error.message || "No se pudo cargar el insumo.");
+    }
   };
 
   const readInsumos = async (contenedor) => {
