@@ -304,7 +304,6 @@ function verificarUCApk()
 {
     if (ob_get_length()) ob_clean();
     header("Content-Type: application/json; charset=UTF-8");
-    header("Access-Control-Allow-Origin: *");
     date_default_timezone_set('America/Caracas');
 
     try {
@@ -358,7 +357,6 @@ function verificarCodigoApk()
 {
     if (ob_get_length()) ob_clean();
     header("Content-Type: application/json; charset=UTF-8");
-    header("Access-Control-Allow-Origin: *");
 
     try {
         $jsonContenido = file_get_contents('php://input');
@@ -392,7 +390,6 @@ function cambiarCApk()
 {
     if (ob_get_length()) ob_clean();
     header("Content-Type: application/json; charset=UTF-8");
-    header("Access-Control-Allow-Origin: *");
 
     try {
         $jsonContenido = file_get_contents('php://input');
