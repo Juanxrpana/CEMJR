@@ -360,6 +360,31 @@ addEventListener("DOMContentLoaded", function () {
       return;
     }
 
+    const hoy = new Date();
+    hoy.setHours(0, 0, 0, 0);
+    if (fecha < hoy) {
+      fechaValidaParaDoctor = false;
+      inputCustom.classList.remove("valido");
+      inputCustom.classList.add("invalido");
+      check.classList.add("d-none");
+      error.classList.remove("d-none");
+
+      if (pError) {
+        pError.textContent = "La fecha no puede ser del pasado.";
+        pError.classList.remove("d-none");
+      }
+
+      accordionBodyDisp.innerHTML = "";
+      divHorariosDisp.classList.add("d-none");
+      modalFooter.classList.add("d-none");
+
+      if (input.value !== ultimaFechaProcesada) {
+        ultimaFechaProcesada = input.value;
+        alertError("Fecha no válida", "No se pueden agendar citas en fechas pasadas.");
+      }
+      return;
+    }
+
     // Nombre del día sin tildes para compararlo con los días laborables del doctor
     const dateName = normalizarDia(
       fecha.toLocaleDateString("es-ES", { weekday: "long" }),

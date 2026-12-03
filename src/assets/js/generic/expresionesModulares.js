@@ -205,7 +205,7 @@ const expresiones = {
 // Nueva función para validar fechas no futuras ni pasadas
 function validarFecha(input, arrayElementos, campo, formulario, esEdicion = false) {
     let { pError, check, error } = arrayElementos;
-    const valorFecha = new Date(input.value);
+    const valorFecha = new Date(`${input.value}T00:00:00`);
     const fechaHoy = new Date();
     // Establece el tiempo a la medianoche para comparación
     fechaHoy.setHours(0, 0, 0, 0);
