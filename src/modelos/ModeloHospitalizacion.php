@@ -51,9 +51,10 @@ class ModeloHospitalizacion extends ModelBase
     //     }
     // }
 
-    public function mostrarHospitalizacionesApk()
+    public function mostrarHospitalizacionesApk($idDoctor = null)
     {
         try {
+            $data = [];
             $sql = "SELECT h.id_hospitalizacion, h.fecha_hora_inicio, h.fecha_hora_final, h.precio_horas, h.total, h.estado AS estado_h, p.id_paciente, p.nombre AS nombre_p, p.apellido AS apellido_p, p.cedula, p.nacionalidad, TIMESTAMPDIFF(YEAR, p.fn, CURDATE()) AS edad, pe.nombre AS nombre_d, pe.apellido AS apellido_d, u.id_usuario, con.id_control, con.diagnostico, con.historiaclinica, con.severidad FROM hospitalizacion h
                 INNER JOIN paciente p
                     ON p.id_paciente = h.id_paciente
@@ -72,11 +73,18 @@ class ModeloHospitalizacion extends ModelBase
                     AND u.estado = 'ACT'
                 INNER JOIN personal pe
                     ON pe.usuario = u.id_usuario
-                WHERE h.estado = 'Pendiente'
-                GROUP BY h.id_hospitalizacion
+                WHERE h.estado = 'Pendiente'";
+
+            // Si el usuario es doctor, solo se devuelven sus hospitalizaciones.
+            if ($idDoctor !== null && (int)$idDoctor > 0) {
+                $sql .= " AND h.personal_id_personal = :id_doctor";
+                $data['id_doctor'] = (int)$idDoctor;
+            }
+
+            $sql .= " GROUP BY h.id_hospitalizacion
                 ORDER BY h.fecha_hora_inicio ASC";
             $this->setSQL($sql);
-            return $this->read();
+            return $this->search($data);
         } catch (\Exception $e) {
             return $e->getMessage();
         }

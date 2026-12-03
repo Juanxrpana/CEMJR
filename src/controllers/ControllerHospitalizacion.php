@@ -710,7 +710,18 @@ function hospitalizacionApk()
 
     try {
         $modelo = new ModeloHospitalizacion();
-        $pacientes = $modelo->mostrarHospitalizacionesApk();
+
+        // Igual que en Citas: si el usuario es doctor, solo ve a sus pacientes.
+        $idDoctor = null;
+        if (!empty($_SESSION['id_personal'])) {
+            $inicio = new ModeloInicio();
+            $inicio->setIdPersonal((int)$_SESSION['id_personal']);
+            if ((int)$inicio->comprobarCargo() === 1) {
+                $idDoctor = (int)$_SESSION['id_personal'];
+            }
+        }
+
+        $pacientes = $modelo->mostrarHospitalizacionesApk($idDoctor);
 
         if (!is_array($pacientes)) {
             throw new \Exception("Error al obtener hospitalizaciones: " . $pacientes);
@@ -729,7 +740,7 @@ function hospitalizacionApk()
             }
         }
 
-        $altasHoy = $modelo->contarAltasHoy($hoy);
+        $altasHoy = $modelo->contarAltasHoy($hoy, $idDoctor);
 
         echo json_encode(Cifrado::cifrarRespuesta([
             'pacientes' => $pacientes,
