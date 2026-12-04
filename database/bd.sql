@@ -533,7 +533,7 @@ INSERT INTO `control` (`id_control`, `id_paciente`, `id_usuario`, `diagnostico`,
 -- Disparadores `control`
 --
 DELIMITER $$
-CREATE TRIGGER `SALUDABLE` AFTER INSERT ON `control` FOR EACH ROW IF NEW.diagnostico LIKE '%alta médica%' THEN
+CREATE TRIGGER `SALUDABLE` AFTER INSERT ON `control` FOR EACH ROW IF NEW.diagnostico LIKE '%alta m%dica%' THEN
 
 
 
@@ -549,6 +549,19 @@ CREATE TRIGGER `SALUDABLE` AFTER INSERT ON `control` FOR EACH ROW IF NEW.diagnos
 
 
 END IF
+$$
+DELIMITER ;
+
+DELIMITER $$
+CREATE TRIGGER `ENFERMO` AFTER INSERT ON `control` FOR EACH ROW
+BEGIN
+    IF TRIM(COALESCE(NEW.diagnostico, '')) <> ''
+       AND NEW.diagnostico NOT LIKE '%alta m%dica%'
+    THEN
+        UPDATE paciente SET estado_salud = 'ENFERMO'
+        WHERE id_paciente = NEW.id_paciente;
+    END IF;
+END
 $$
 DELIMITER ;
 

@@ -112,8 +112,9 @@ Para una base ya existente, no importes los volcados completos: pueden borrar/re
 
 - `database/migraciones/002_factura_integridad.sql`
 - `database/migraciones/003_factura_tipo_cambio.sql`
+- `database/migraciones/004_usuario_app_y_trigger_enfermo.sql`
 
-Ambas están dirigidas a la base principal `bd` y se aplican una sola vez, en orden. Ejemplo en Linux:
+Están dirigidas a la base principal `bd` y se aplican una sola vez, en orden. Ejemplo en Linux:
 
 ```bash
 mysql -u usuario -p bd < database/migraciones/002_factura_integridad.sql
