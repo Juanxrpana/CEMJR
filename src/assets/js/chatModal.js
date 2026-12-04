@@ -34,6 +34,7 @@ if ($btnFlotante && $modalEl) {
     const sugerencias = [
         "Paciente con dolor de pecho",
         "¿Qué especialidades hay?",
+        "¿Qué dominios hay?",
         "Manchas rojas en la piel",
         "¿Cómo registro una cita?",
     ];
@@ -139,6 +140,15 @@ if ($btnFlotante && $modalEl) {
                 "<ul>" +
                 resp.especialidades_disponibles
                     .map((e) => `<li>${escaparHtml(e)}</li>`)
+                    .join("") +
+                "</ul>";
+        }
+
+        if (resp.tipo_respuesta === "dominios" && Array.isArray(resp.dominios_disponibles) && resp.dominios_disponibles.length) {
+            contenido +=
+                "<ul>" +
+                resp.dominios_disponibles
+                    .map((d) => `<li>${escaparHtml(d)}</li>`)
                     .join("") +
                 "</ul>";
         }
