@@ -357,7 +357,21 @@ class ModeloCita extends ModelBase
 				);
 			}
 
-			return [array_values(array_unique($intervalo)), $listHoraOcupada];
+			$intervalo = array_values(array_unique($intervalo));
+
+			// Si la fecha consultada es hoy, no se ofrecen franjas cuya hora
+			// de inicio ya pasó. Se compara por minuto igual que la validación
+			// de guardado para que la UI y el servidor coincidan.
+			$ahora = $this->ahoraCaracas();
+			if ($this->getFecha() === $ahora->format('Y-m-d')) {
+				$horaActual = $ahora->format('H:i');
+				$intervalo = array_values(array_filter($intervalo, function ($rango) use ($horaActual) {
+					$inicio = $this->horaInicioEnHHMM($rango);
+					return $inicio === null || $inicio >= $horaActual;
+				}));
+			}
+
+			return [$intervalo, $listHoraOcupada];
 		} catch (\Exception $e) {
 			return $e->getMessage();
 		}
@@ -420,6 +434,72 @@ class ModeloCita extends ModelBase
 		$date = new DateTime($fecha);
 
 		return $diasEsp[$date->format('N')] ?? '';
+	}
+
+	private function ahoraCaracas(): DateTime
+	{
+		return new DateTime('now', new \DateTimeZone('America/Caracas'));
+	}
+
+	// Convierte el inicio de un rango "8:00 PM a 9:00 PM" a "HH:MM" (24 h).
+	private function horaInicioEnHHMM($rango)
+	{
+		$partes = preg_split('/\s+a\s+/i', trim((string)$rango));
+		$inicio = DateTime::createFromFormat('g:i A', trim($partes[0] ?? ''));
+
+		return $inicio === false ? null : $inicio->format('H:i');
+	}
+
+	private function normalizarHora($hora)
+	{
+		if (!preg_match('/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/', trim((string)$hora), $partes)) {
+			return null;
+		}
+
+		$horas     = (int)$partes[1];
+		$minutos   = (int)$partes[2];
+		$segundos  = isset($partes[3]) ? (int)$partes[3] : 0;
+
+		if ($horas > 23 || $minutos > 59 || $segundos > 59) {
+			return null;
+		}
+
+		return sprintf('%02d:%02d:%02d', $horas, $minutos, $segundos);
+	}
+
+	/**
+	 * Rechaza una cita de hoy cuya hora de inicio ya pasó.
+	 * Al editar se permite conservar la misma fecha y hora que ya tenía la
+	 * cita, aunque hayan pasado, para no impedir cambios en otros campos.
+	 */
+	private function validarHoraNoPasada(?array $citaActual = null): void
+	{
+		$hora = $this->normalizarHora($this->getHora());
+
+		// Un formato inválido se reporta en validarTurnoDelDoctor().
+		if ($hora === null) {
+			return;
+		}
+
+		$ahora = $this->ahoraCaracas();
+
+		if ($this->getFecha() !== $ahora->format('Y-m-d')) {
+			return;
+		}
+
+		if (substr($hora, 0, 5) >= $ahora->format('H:i')) {
+			return;
+		}
+
+		$mismaFechaHora = $citaActual !== null
+			&& ($citaActual['fecha'] ?? '') === $this->getFecha()
+			&& $this->normalizarHora($citaActual['hora'] ?? '') === $hora;
+
+		if ($mismaFechaHora) {
+			return;
+		}
+
+		throw new \Exception("La hora seleccionada ya pasó. Elija un horario disponible.");
 	}
 
 	private function horarioIncluyeDia($diasLaborables, $dia)
@@ -554,6 +634,7 @@ class ModeloCita extends ModelBase
 			$id = $this->obtenerServicioActivo();
 			$this->validarPacienteExiste();
 			$this->validarTurnoDelDoctor();
+			$this->validarHoraNoPasada();
 
 			// 1. SI HUBO CAMBIO DE OPINIÓN: Liberamos el cupo viejo poniéndolo en 'Expirado'
 			if ($this->getIdCita() !== null && $this->getIdCita()  > 0) {
@@ -632,6 +713,7 @@ class ModeloCita extends ModelBase
 			// El paciente y el turno se validan también al confirmar la cita
 			$this->validarPacienteExiste();
 			$this->validarTurnoDelDoctor();
+			$this->validarHoraNoPasada();
 
 			$sqlConfirmar = "UPDATE cita 
 						 SET estado = :estado, 
@@ -703,7 +785,7 @@ class ModeloCita extends ModelBase
 			// Sin esta comprobación un id manipurado o una cita ya realizada
 			// podían terminar en un UPDATE que no afectaba filas (error
 			// silencioso) o que revolvía el estado a "Pendiente".
-			$this->setSQL("SELECT estado FROM cita WHERE id_cita = :id_cita");
+			$this->setSQL("SELECT estado, fecha, hora FROM cita WHERE id_cita = :id_cita");
 			$citaActual = $this->search(['id_cita' => $this->getIdCita()], false);
 
 			if (empty($citaActual)) {
@@ -713,6 +795,10 @@ class ModeloCita extends ModelBase
 			if ($citaActual['estado'] !== 'Pendiente') {
 				throw new \Exception("Solo se pueden modificar citas en estado Pendiente.");
 			}
+
+			// Si la cita es de hoy y ya pasó su hora, se permite conservar esa
+			// misma hora, pero no elegir otra franja ya vencida.
+			$this->validarHoraNoPasada($citaActual);
 
 			// Validar que el horario no esté ocupado por otra cita al editar
 			$sqlVal = "SELECT id_cita FROM cita 
@@ -955,7 +1041,7 @@ class ModeloCita extends ModelBase
 		if (!$dt || $dt->format('Y-m-d') !== $fecha) {
 			throw new \InvalidArgumentException("La fecha debe tener el formato YYYY-MM-DD.");
 		}
-		if ($fecha < date("Y-m-d")) {
+		if ($fecha < $this->ahoraCaracas()->format('Y-m-d')) {
 			throw new \InvalidArgumentException("La fecha no puede ser del pasado.");
 		}
 		$this->fecha = $fecha;

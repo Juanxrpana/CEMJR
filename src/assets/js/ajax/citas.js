@@ -466,6 +466,14 @@ addEventListener("DOMContentLoaded", function () {
     return `${String(horas).padStart(2, "0")}:${coincidencia[2]}:00`;
   };
 
+  // Fecha local en YYYY-MM-DD. toISOString() usa UTC y puede devolver otro día.
+  const fechaLocalISO = (fecha) => {
+    const anio = fecha.getFullYear();
+    const mes = String(fecha.getMonth() + 1).padStart(2, "0");
+    const dia = String(fecha.getDate()).padStart(2, "0");
+    return `${anio}-${mes}-${dia}`;
+  };
+
   const validarHorarioDisponible = async (fecha, id, listHoraRegistrada) => {
     try {
       const result = await executePetition(
@@ -493,6 +501,21 @@ addEventListener("DOMContentLoaded", function () {
       let horasLibres = horasTrabajo.filter(
         (item) => !horasOcupadasUnidas.includes(convertirA24Hora(item)),
       );
+
+      // Si la fecha es hoy, se descartan las franjas cuya hora de inicio ya
+      // pasó. Se compara por minuto ("HH:MM") igual que el backend.
+      // La hora actual de una cita en edición se agrega después, por lo que
+      // se conserva aunque ya haya pasado.
+      const ahora = new Date();
+      if (fecha === fechaLocalISO(ahora)) {
+        const horaActual = `${String(ahora.getHours()).padStart(2, "0")}:${String(
+          ahora.getMinutes(),
+        ).padStart(2, "0")}`;
+        horasLibres = horasLibres.filter((item) => {
+          const inicio = convertirA24Hora(item).slice(0, 5);
+          return !inicio || inicio >= horaActual;
+        });
+      }
 
       // Al editar una cita se incluye su hora actual, aunque ya esté ocupada por la misma cita
       if (Array.isArray(listHoraRegistrada) && listHoraRegistrada.length > 0) {
