@@ -26,6 +26,23 @@ inconsistentes. Haz un respaldo antes:
 | 002 | `002_factura_integridad.sql` | Agrega `personal_id_personal`, `iva_aplicado` y `tasa_iva` a `detalle_factura`; cambia los importes de `FLOAT` a `DECIMAL(12,2)`; y reescribe `DescontarLotes` para que falle cuando el stock no alcanza en vez de dejar la factura guardada sin descontar. |
 | 003 | `003_factura_tipo_cambio.sql` | Agrega el soporte de tipo de cambio para facturación. |
 | 004 | `004_usuario_app_y_trigger_enfermo.sql` | Crea el usuario de aplicación `cemjr_app` (no root) con permisos sobre `bd` y `segurity`, y crea el trigger `ENFERMO`, inverso al trigger `SALUDABLE`: marca al paciente como `ENFERMO` cuando la visita no registra un alta médica ni indica que está sano. |
+| 005 | `005_permisos_respaldo_cemjr_app.sql` | Otorga a `cemjr_app` `SELECT` sobre `mysql.proc` para que `mysqldump --routines` pueda incluir procedimientos y funciones almacenadas en los respaldos. |
+| 006 | `006_usuario_y_permisos_respaldo.sql` | Consolida la creación de `cemjr_app` y todos sus permisos, incluidos los globales de respaldo y `SELECT ON mysql.proc`. Es idempotente y sirve para instalaciones nuevas o para asegurar el usuario antes de habilitar los respaldos. |
+
+## Notas sobre la 006
+
+- Es el archivo recomendado si necesitas crear el usuario y dejar listos los permisos de respaldo en una sola ejecución.
+- Reemplaza `CAMBIAR_ESTA_CLAVE` por la clave real y actualiza `DB_PASS` en `.env`.
+- Si ya aplicaste 004 y 005, ejecutar 006 no rompe nada: los `CREATE USER IF NOT EXISTS` y los `GRANT` son idempotentes.
+- Incluye `SELECT ON mysql.proc` para que el respaldo incluya procedimientos y funciones en MariaDB 10.x. En MySQL 8 usa `GRANT SHOW_ROUTINE ON *.* ...`.
+- No concede `SUPER`, `GRANT OPTION` ni `FILE`.
+
+## Notas sobre la 005
+
+- Es necesaria para que el respaldo completo incluya rutinas. Sin ella, el respaldo sigue funcionando pero muestra el aviso de que no pudo incluirlas.
+- Solo concede lectura sobre definiciones de rutinas (`mysql.proc`); no da acceso a usuarios, contraseñas ni al resto de `mysql.*`.
+- Es para MariaDB 10.x. En MySQL 8 usar `GRANT SHOW_ROUTINE ON *.* TO 'cemjr_app'@'host';`.
+- Debe aplicarse con un usuario administrador de MySQL/MariaDB, no con `cemjr_app`.
 
 ## Notas sobre la 004
 

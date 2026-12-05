@@ -6,10 +6,7 @@ import {
   alertSuccess,
   clearStyleVInputs,
 } from "../js/generic/funtionGeneric.js";
-import {
-  inicializarValidacionFormulario,
-  chulitoYX,
-} from "./generic/expresionesModulares.js";
+import { inicializarValidacionFormulario } from "./generic/expresionesModulares.js";
 
 addEventListener("DOMContentLoaded", function () {
   const url = "/Mantenimiento";
@@ -17,9 +14,19 @@ addEventListener("DOMContentLoaded", function () {
     document.getElementById("modalBaseDatos"),
   );
   const modalVerif = new bootstrap.Modal(document.getElementById("Verificar"));
-  const modalDescarga = new bootstrap.Modal(
-    document.getElementById("descargarBd"),
-  );
+
+  const escapeHtml = (text) =>
+    String(text ?? "").replace(
+      /[&<>"']/g,
+      (caracter) =>
+        ({
+          "&": "&amp;",
+          "<": "&lt;",
+          ">": "&gt;",
+          '"': "&quot;",
+          "'": "&#39;",
+        })[caracter],
+    );
 
   // buscar en la tabla
   document.getElementById("buscarBD").addEventListener("input", function () {
@@ -33,177 +40,195 @@ addEventListener("DOMContentLoaded", function () {
     });
   });
 
-  // para el loader
-  document.querySelectorAll(".seleccionar").forEach((selec) => {
-    selec.addEventListener("click", function () {
-      document.querySelector(".loader-wrapper").style.display = "block";
-    });
-  });
-
-  //2. TU FUNCIÓN MODIFICADA QUIRÚRGICAMENTE PARA ADAPTARSE A LOS PREFIJOS
+  // Lista los respaldos locales disponibles para restaurar.
   const bajarBdsNube = async () => {
     try {
-      let resultadoConsulBd = await executePetition(
+      const resultadoConsulBd = await executePetition(
         url + "/bajarBdsNube/",
         "GET",
       );
-      console.log(url + "/bajarBdsNube/", resultadoConsulBd);
 
-      if (resultadoConsulBd.length > 0) {
-        console.log("consulta datos correctamente");
-        let html = ``;
+      // El modelo devuelve un array. Se tolera también una respuesta
+      // antigua con "noExisteRespaldos" para no romper la vista.
+      const respaldos = Array.isArray(resultadoConsulBd)
+        ? resultadoConsulBd
+        : Array.isArray(resultadoConsulBd?.respaldos)
+          ? resultadoConsulBd.respaldos
+          : [];
 
-        resultadoConsulBd.forEach((res) => {
-          // LIMPIEZA VISUAL: Reemplazamos los prefijos internos por algo entendible para el usuario
-          let nombreAmigable = res
-            .replace("full_", "")
-            .replace("diff_", "")
-            .replace("inc_", "")
-            .replace("bd-", "Copia del ");
-          console.log(nombreAmigable);
+      if (respaldos.length === 0) {
+        document.querySelector("#datosTable").innerHTML =
+          "<tr><td colspan='2' class='text-center text-muted'>No existen copias de seguridad disponibles</td></tr>";
+        return;
+      }
 
-          html += `   <tr>
-                                <td><strong>${nombreAmigable}</strong></td>
+      let html = "";
+
+      respaldos.forEach((res) => {
+        const nombre = String(res);
+        // Limpieza visual: reemplazamos los prefijos internos por algo
+        // entendible para el usuario.
+        const nombreAmigable = nombre
+          .replace("full_", "")
+          .replace("diff_", "")
+          .replace("inc_", "")
+          .replace("bd-", "Copia del ");
+
+        html += `   <tr>
+                                <td><strong>${escapeHtml(nombreAmigable)}</strong></td>
                                 <td>
-                                    <button data-base-datos="${res}" class="restaurarBDatos seleccionar rounded-5 p-2 btn btn-modals btnrestablecer" type="button" id="btnEnviarS">Seleccionar</button>
+                                    <button data-base-datos="${escapeHtml(nombre)}" class="restaurarBDatos seleccionar rounded-5 p-2 btn btn-modals btnrestablecer" type="button">Seleccionar</button>
                                 </td>
                             </tr>`;
-        });
-        document.querySelector("#datosTable").innerHTML = html;
+      });
 
-        let bd = "";
-        document.querySelectorAll(".restaurarBDatos").forEach((BD) => {
-          BD.addEventListener("click", function () {
-            bd = this.getAttribute("data-base-datos"); // Viaja con prefijo completo de forma transparente
-            alertConfirm(
-              "¿Desea restaurar la base de datos?",
-              restaurarRespaldo,
-              bd,
-            );
-          });
-        });
+      document.querySelector("#datosTable").innerHTML = html;
 
-        document
-          .getElementById("btnRestaurar")
-          .addEventListener("click", function () {
-            alertConfirm(
-              "¿Desea restaurar la base de datos?",
-              restaurarRespaldo,
-              "nohay",
-            );
-          });
-      } else {
-        console.log("no consulta datos");
-        document.querySelector("#datosTable").innerHTML =
-          "<tr><td colspan='2' class='text-center text-muted'>No existen bases de datos descargadas</td></tr>";
-      }
+      document.querySelectorAll(".restaurarBDatos").forEach((BD) => {
+        BD.addEventListener("click", function () {
+          const bd = this.getAttribute("data-base-datos");
+          modalBaseDatos.hide();
+          alertConfirm("¿Desea restaurar la base de datos?", restaurarRespaldo, bd);
+        });
+      });
     } catch (error) {
-      alertError("Error", error);
+      alertError("Error", error?.message || String(error));
     }
   };
+
+  // Se registra una sola vez, no cada vez que se abre el modal.
+  document.getElementById("btnRestaurar").addEventListener("click", function () {
+    modalBaseDatos.hide();
+    alertConfirm(
+      "¿Desea restaurar la copia de seguridad más reciente?",
+      restaurarRespaldo,
+      "nohay",
+    );
+  });
 
   const formularioVU = document.querySelector("#fVerificacionU");
   let semaforo = 0;
 
   const VerificacionUsuario = async (tipoBtn) => {
+    if (semaforo === 1) return false;
+
+    semaforo = 1;
+    document.querySelector("#loaderModal").classList.add("desvanecimiento");
+
     try {
-      console.log(semaforo);
-
-      if (semaforo === 1) return;
-      document.querySelector("#loaderModal").classList.add("desvanecimiento");
-      semaforo = 1;
-
       // llamo la función
       const data = new FormData(formularioVU);
-      let resultadoVU = await executePetition(
+      const resultadoVU = await executePetition(
         url + "/verificacionU/",
         "POST",
         data,
       );
-      console.log(resultadoVU);
 
-      if (resultadoVU == false) {
-        console.log("El usuario no esta activo o no es super administrador.");
+      const esValido =
+        resultadoVU === true ||
+        resultadoVU === 1 ||
+        resultadoVU?.ok === true;
+
+      if (!esValido) {
         alertError(
           "Error",
-          "Contraseña incorrecta, o el usuario no tiene el permiso.",
+          resultadoVU?.error ||
+            "Contraseña incorrecta, o el usuario no tiene el permiso.",
         );
-      } else {
-        if (tipoBtn === "modalDescargarBD") {
-          document
-            .querySelector("#loaderModal")
-            .classList.remove("desvanecimiento");
-          modalVerif.hide();
-          alertConfirm("¿Desea descargar la base de datos?", generarResp);
-        } else if (tipoBtn === "modalRestablecerBD") {
-          await bajarBdsNube();
-          // abre el modal de Bootstrap
-          modalBaseDatos.show();
-          modalVerif.hide();
-        }
+        return false;
       }
+
+      if (tipoBtn === "modalDescargarBD") {
+        document
+          .querySelector("#loaderModal")
+          .classList.remove("desvanecimiento");
+        modalVerif.hide();
+        alertConfirm("¿Desea descargar la base de datos?", generarResp);
+      } else if (tipoBtn === "modalRestablecerBD") {
+        await bajarBdsNube();
+        // abre el modal de Bootstrap
+        modalBaseDatos.show();
+        modalVerif.hide();
+      }
+
+      return true;
+    } catch (error) {
+      alertError("Error", error?.message || String(error));
+      return false;
+    } finally {
       semaforo = 0;
       document
         .querySelector("#loaderModal")
         .classList.remove("desvanecimiento");
-      return resultadoVU;
-    } catch (error) {
-      document
-        .querySelector("#loaderModal")
-        .classList.remove("desvanecimiento");
-      alertError("Error", error);
     }
   };
 
-  const idU = document.getElementById("idU").value;
-
   let semaforoDos = 0;
   const generarResp = async () => {
+    if (semaforoDos === 1) return;
+
+    semaforoDos = 1;
+    document.querySelector("#loaderModal").classList.add("desvanecimiento");
+
     try {
-      if (semaforoDos === 1) return;
-      document.querySelector("#loaderModal").classList.add("desvanecimiento");
+      const data = new FormData();
+      data.append("tipo", "completo");
 
-      let resp = await executePetition(url + "/generarRespaldo/" + idU, "GET");
-      console.log(resp);
-      console.log(resp.ok);
+      const resp = await executePetition(
+        url + "/generarRespaldo/",
+        "POST",
+        data,
+      );
 
-      document
-        .querySelector("#loaderModal")
-        .classList.remove("desvanecimiento");
-      semaforoDos = 0;
-      if (resp.ok) {
-        alertSuccess(resp.message);
+      if (resp && resp.ok) {
+        alertSuccess(resp.message || "La copia de seguridad se creó con éxito.");
       } else {
-        throw new Error(resp.error);
+        throw new Error(
+          resp?.error || "No se pudo crear la copia de seguridad.",
+        );
       }
     } catch (error) {
+      alertError("Error", error?.message || String(error));
+    } finally {
+      semaforoDos = 0;
       document
         .querySelector("#loaderModal")
         .classList.remove("desvanecimiento");
-      alertError("Error", error);
     }
   };
 
   let semaforoTres = 0;
   async function restaurarRespaldo(DB) {
+    if (semaforoTres === 1) return;
+
+    semaforoTres = 1;
+    document.querySelector("#loaderModal").classList.add("desvanecimiento");
+
     try {
-      if (semaforoTres === 1) return;
-      document.querySelector("#loaderModal").classList.add("desvanecimiento");
+      const destino = DB ? encodeURIComponent(DB) : "nohay";
+      const data = new FormData();
 
-      let resp = await executePetition(url + "/restaurarRespaldo/" + DB, "GET");
+      const resp = await executePetition(
+        url + "/restaurarRespaldo/" + destino,
+        "POST",
+        data,
+      );
 
+      if (resp && resp.ok) {
+        alertSuccess(resp.message || "La base de datos se restauró con éxito.");
+        modalBaseDatos.hide();
+      } else {
+        throw new Error(
+          resp?.error || "No se pudo restaurar la base de datos.",
+        );
+      }
+    } catch (error) {
+      alertError("Error", error?.message || String(error));
+    } finally {
+      semaforoTres = 0;
       document
         .querySelector("#loaderModal")
         .classList.remove("desvanecimiento");
-      semaforoTres = 0;
-      console.log(resp);
-      if (resp.ok) {
-        alertSuccess(resp.message);
-      } else {
-        throw new Error(resp.error);
-      }
-    } catch (error) {
-      alertError("Error", error);
     }
   }
 
@@ -214,9 +239,6 @@ addEventListener("DOMContentLoaded", function () {
     });
   });
 
-  // llamar la funcion para evitar repetir evento
-  function manejadorDescargarBD() {}
-  function manejadorRestablecerBD() {}
   const modalV = document.querySelector("#Verificar");
 
   document.querySelector("#descarBd").addEventListener("click", function () {
@@ -231,25 +253,22 @@ addEventListener("DOMContentLoaded", function () {
   formularioVU.addEventListener("submit", async function (e) {
     e.preventDefault();
 
-    let inputsBuenos = [];
-    this.querySelectorAll(".input-validar").forEach((input) => {
-      if (input.parentElement.classList.contains("valido"))
-        inputsBuenos.push(true);
-    });
-
-    let esValido = verificarFormularioV();
+    const esValido = verificarFormularioV();
 
     if (esValido) {
-      let verificar = modalV.getAttribute("data-verific");
-      let resltado = false;
+      const verificar = modalV.getAttribute("data-verific");
+      let resultado = false;
+
       if (verificar === "descargar") {
-        await VerificacionUsuario("modalDescargarBD");
+        resultado = await VerificacionUsuario("modalDescargarBD");
       }
       if (verificar === "restaurar") {
-        await VerificacionUsuario("modalRestablecerBD");
+        resultado = await VerificacionUsuario("modalRestablecerBD");
       }
-      if (resltado) {
+
+      if (resultado) {
         formularioVU.reset();
+        clearStyleVInputs();
       }
     } else {
       alertError(

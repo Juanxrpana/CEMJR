@@ -9,6 +9,20 @@ define('dbname_cos', $_ENV['DB_NAME']);
 
 define('passwordResp_cos', $_ENV['PASSWORD_RESP']);
 
+// Ruta de respaldos. En producción basta con cambiar BACKUP_DIR en el .env.
+// Si no se define o está vacía, se usa la carpeta histórica del proyecto.
+$backupDirConfig = $_ENV['BACKUP_DIR'] ?? getenv('BACKUP_DIR');
+if (empty($backupDirConfig)) {
+	$backupDirConfig = __DIR__ . DIRECTORY_SEPARATOR . 'backups';
+} else {
+	$backupDirConfig = str_replace(['/', '\\'], DIRECTORY_SEPARATOR, $backupDirConfig);
+	$esRutaAbsoluta = preg_match('/^(?:[A-Za-z]:[\\\\\/]|[\\\\\/])/', $backupDirConfig);
+	if (!$esRutaAbsoluta) {
+		$backupDirConfig = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . $backupDirConfig;
+	}
+}
+define('BACKUP_DIR_COS', rtrim($backupDirConfig, '\\/'));
+
 // Tasa de impuesto aplicada a los insumos que tienen IVA activo (insumo.iva = 1).
 // Fuente unica de verdad: la usan el calculo del front (meta tag), el del modelo
 // y el comprobante, para que nunca se desincronicen.

@@ -25,6 +25,8 @@ class ModeloMantenimiento extends ModelBase
 	private $binlogCheckpoint;
 	// para el incremental
 	private $binlogIncrementalCheckpoint;
+	// Aviso no fatal del último respaldo (por ejemplo, rutinas sin permisos)
+	private $ultimoAviso = null;
 
 
 	public function __construct($dbSystem = true)
@@ -38,25 +40,232 @@ class ModeloMantenimiento extends ModelBase
 		$this->dbHost = host_cos;
 		$this->contrRespaldb = passwordResp_cos;
 		// Archivo donde guardaremos el último punto del respaldo diferencial
-		$this->binlogCheckpoint = __DIR__ . "/../config/backups/binlog_checkpoint.json";
+		$this->binlogCheckpoint = BACKUP_DIR_COS . DIRECTORY_SEPARATOR . "binlog_checkpoint.json";
 		// Archivo donde guardaremos el último punto del respaldo incremental
-		$this->binlogIncrementalCheckpoint = __DIR__ . "/../config/backups/binlog_incremental_checkpoint.json";
+		$this->binlogIncrementalCheckpoint = BACKUP_DIR_COS . DIRECTORY_SEPARATOR . "binlog_incremental_checkpoint.json";
 	}
 
-	// obtener la ruta dele ejecutable segun SO
+	// Carpeta de binarios de MySQL/MariaDB. Se toma de .env para no depender
+	// de una ruta fija (XAMPP puede estar en C:\xampp, C:\xampp2, etc.).
+	private function getBinDir()
+	{
+		$env = $_ENV['XAMPP_MYSQL_BIN'] ?? getenv('XAMPP_MYSQL_BIN');
+		if (!empty($env) && is_dir($env)) {
+			return rtrim(str_replace('/', DIRECTORY_SEPARATOR, $env), '\\/');
+		}
+
+		if (strtoupper(substr(PHP_OS, 0, 3)) === 'WIN') {
+			$candidatos = ['C:\\xampp\\mysql\\bin', 'C:\\xampp2\\mysql\\bin'];
+			foreach ($candidatos as $candidato) {
+				if (is_dir($candidato)) return $candidato;
+			}
+			return 'C:\\xampp\\mysql\\bin';
+		}
+
+		return is_dir('/opt/lampp/bin') ? '/opt/lampp/bin' : '/usr/bin';
+	}
+
+	// Carpeta donde MariaDB/MySQL guarda los binlogs.
+	private function getBinlogDir()
+	{
+		$env = $_ENV['MYSQL_BINLOG_DIR'] ?? getenv('MYSQL_BINLOG_DIR');
+		if (!empty($env) && is_dir($env)) {
+			return rtrim(str_replace('/', DIRECTORY_SEPARATOR, $env), '\\/');
+		}
+
+		$candidatos = [
+			dirname($this->getBinDir()) . DIRECTORY_SEPARATOR . 'data',
+			'/opt/lampp/var/mysql',
+			'/var/lib/mysql',
+		];
+
+		foreach ($candidatos as $candidato) {
+			if (is_dir($candidato)) return $candidato;
+		}
+
+		return $candidatos[0];
+	}
+
+	// Obtener la ruta del ejecutable según SO.
 	private function getEjecutable($nameWindows, $nameLinux = null)
 	{
 		if ($nameLinux === null) $nameLinux = $nameWindows;
 
-		if (strtoupper(substr(PHP_OS, 0, 3)) === 'WIN') {
-			// windows
-			return "\"C:\\xampp\\mysql\\bin\\{$nameWindows}.exe\"";
+		$nombre = (strtoupper(substr(PHP_OS, 0, 3)) === 'WIN')
+			? "{$nameWindows}.exe"
+			: $nameLinux;
+
+		return '"' . $this->getBinDir() . DIRECTORY_SEPARATOR . $nombre . '"';
+	}
+
+	private function getAuth()
+	{
+		$username = $this->user;
+		$passwordStr = (!empty($this->password)) ? "-p\"{$this->password}\"" : "";
+		return "-u{$username} {$passwordStr}";
+	}
+
+	// Devuelve el estado actual del Binary Log o null si está desactivado.
+	private function obtenerEstadoBinlog()
+	{
+		$mysqlBin = $this->getEjecutable('mysql');
+		$auth = $this->getAuth();
+		$salida = [];
+		$estado = 1;
+
+		exec("{$mysqlBin} {$auth} -N -B -e \"SHOW MASTER STATUS\" 2>&1", $salida, $estado);
+
+		if ($estado !== 0) return null;
+
+		foreach ($salida as $linea) {
+			if (preg_match('/^\s*(\S+)\s+(\d+)/', $linea, $match)) {
+				return ['file' => $match[1], 'position' => (int)$match[2]];
+			}
 		}
-		if (file_exists("/opt/lampp/bin/{$nameLinux}")) {
-			return "/opt/lampp/bin/{$nameLinux}";
+
+		return null;
+	}
+
+	// Ejecuta un mysqldump y captura el error real en un archivo temporal.
+	private function ejecutarMysqldump($db, $archivo, $flags)
+	{
+		$mysqldump = $this->getEjecutable('mysqldump');
+		$auth = $this->getAuth();
+		$errorLog = $archivo . '.error.log';
+		$salida = [];
+		$estado = 1;
+
+		$comando = "{$mysqldump} {$auth} {$flags} {$db} > \"{$archivo}\" 2> \"{$errorLog}\"";
+		exec($comando, $salida, $estado);
+
+		$error = '';
+		if (file_exists($errorLog)) {
+			$error = trim((string)file_get_contents($errorLog));
+			@unlink($errorLog);
 		}
-		// linux
-		return "/usr/bin/{$nameLinux}";
+
+		$ok = ($estado === 0 && file_exists($archivo) && filesize($archivo) > 0);
+		if (!$ok && $error === '') {
+			$error = "mysqldump terminó con código {$estado}.";
+		}
+
+		return ['ok' => $ok, 'error' => $error];
+	}
+
+	/**
+	 * Intenta el volcado con rutinas. En MariaDB, un usuario con permisos sobre
+	 * la base pero sin SELECT sobre mysql.proc no puede volcar procedimientos;
+	 * en ese caso se reintenta sin --routines para que el respaldo no falle.
+	 */
+	private function volcarBaseDatos($db, $archivo, $flagsBase, $flagsExtra = '')
+	{
+		$conRutinas = $this->ejecutarMysqldump($db, $archivo, trim("{$flagsBase} --routines {$flagsExtra}"));
+
+		if ($conRutinas['ok']) {
+			return ['ok' => true, 'error' => '', 'warning' => null];
+		}
+
+		$error = strtolower($conRutinas['error']);
+		$problemaRutinas = strpos($error, 'insufficient privileges') !== false
+			|| strpos($error, 'show create procedure') !== false
+			|| strpos($error, 'show create function') !== false
+			|| strpos($error, 'show create routine') !== false;
+
+		if (!$problemaRutinas) {
+			return $conRutinas;
+		}
+
+		$sinRutinas = $this->ejecutarMysqldump($db, $archivo, trim("{$flagsBase} {$flagsExtra}"));
+		if ($sinRutinas['ok']) {
+			return [
+				'ok' => true,
+				'error' => '',
+				'warning' => "No se pudieron incluir procedimientos y funciones almacenadas por permisos del usuario de base de datos; el resto del respaldo se generó correctamente."
+			];
+		}
+
+		return $sinRutinas;
+	}
+
+	// Lee del volcado el punto de control que escribió --master-data=2.
+	private function obtenerCheckpointDesdeDump($archivo)
+	{
+		if (!file_exists($archivo)) return null;
+
+		$handle = fopen($archivo, 'r');
+		if (!$handle) return null;
+
+		$checkpoint = null;
+		$lineas = 0;
+
+		while (($linea = fgets($handle)) !== false && $lineas < 200) {
+			if (preg_match("/MASTER_LOG_FILE='([^']+)'.*MASTER_LOG_POS=(\d+)/", $linea, $match)) {
+				$checkpoint = ['file' => $match[1], 'position' => (int)$match[2]];
+				break;
+			}
+			$lineas++;
+		}
+
+		fclose($handle);
+		return $checkpoint;
+	}
+
+	/**
+	 * Quita las cláusulas DEFINER de triggers/vistas/rutinas antes de
+	 * restaurar. Sin esto, un usuario de aplicación sin SUPER no puede
+	 * recrear objetos que fueron volcados con DEFINER=root.
+	 */
+	private function quitarDefiner($archivo)
+	{
+		$entrada = fopen($archivo, 'r');
+		if (!$entrada) return;
+
+		$temporal = $archivo . '.tmp';
+		$salida = fopen($temporal, 'w');
+		if (!$salida) {
+			fclose($entrada);
+			return;
+		}
+
+		while (($linea = fgets($entrada)) !== false) {
+			// Solo tocamos sentencias CREATE (triggers, vistas y rutinas),
+			// nunca los datos del volcado.
+			if (stripos($linea, 'DEFINER=') !== false
+				&& (stripos($linea, 'CREATE') !== false || strpos($linea, '/*!') !== false)
+			) {
+				$linea = preg_replace(
+					'/DEFINER\s*=\s*(?:`[^`]+`|[^\s*]+)@(?:`[^`]+`|[^\s*]+)/i',
+					'',
+					$linea
+				);
+			}
+			fwrite($salida, $linea);
+		}
+
+		fclose($entrada);
+		fclose($salida);
+		rename($temporal, $archivo);
+	}
+
+	// Borra una carpeta y su contenido (usado por la restauración).
+	private function borrarDirectorio($dir)
+	{
+		if (!is_dir($dir)) return;
+
+		$items = new \RecursiveIteratorIterator(
+			new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS),
+			\RecursiveIteratorIterator::CHILD_FIRST
+		);
+
+		foreach ($items as $item) {
+			if ($item->isDir()) {
+				@rmdir($item->getPathname());
+			} else {
+				@unlink($item->getPathname());
+			}
+		}
+
+		@rmdir($dir);
 	}
 
 
@@ -64,6 +273,11 @@ class ModeloMantenimiento extends ModelBase
 
 	private function getRclonePath()
 	{
+		$env = $_ENV['RCLONE_PATH'] ?? getenv('RCLONE_PATH');
+		if (!empty($env)) {
+			return '"' . rtrim(str_replace('/', DIRECTORY_SEPARATOR, $env), '\\/') . '"';
+		}
+
 		if (strtoupper(substr(PHP_OS, 0, 3)) === 'WIN') {
 			return '"C:\\rclone-v1.70.2-windows-amd64\\rclone.exe"';
 		}
@@ -132,8 +346,15 @@ class ModeloMantenimiento extends ModelBase
 
 	public function generateBackup($backupRuta, $tipo = 'completo')
 	{
+		$this->ultimoAviso = null;
+		$bdSistema = null;
+		$bdSeguridad = null;
+
 		try {
-			$this->beginTransaction();
+			if (!is_dir($backupRuta) && !mkdir($backupRuta, 0777, true) && !is_dir($backupRuta)) {
+				throw new \Exception("No se pudo crear la carpeta de respaldos.");
+			}
+
 			$date = date('Y-m-d_H-i-s');
 
 			//defino los prefijos exactos
@@ -144,323 +365,209 @@ class ModeloMantenimiento extends ModelBase
 
 			$bdSistema = $backupRuta . "{$prefijo}bd_$date.sql";
 			$bdSeguridad = $backupRuta . "{$prefijo}bdseguri_$date.sql";
+			$avisos = [];
 
-			$mysqldump = $this->getEjecutable('mysqldump');
-			$mysqlBin = (strtoupper(substr(PHP_OS, 0, 3)) === 'WIN') ? "C:\\xampp\\mysql\\bin\\mysql.exe" : "/opt/lampp/bin/mysql";
-
-			$username = $this->user;
-			$passwordStr = (!empty($this->password)) ? "-p\"{$this->password}\"" : "";
-			$auth = "-u{$username} {$passwordStr}";
-
-
-			$estadoSi = 1;
-			$estadoSe = 1;
-			$checkpointAntes = null;
-
-			if ($tipo === 'completo') {
-				// Consultamos el archivo y la posición actual del Binary Log
-				$cmdStatus = "{$mysqlBin} {$auth} -e \"SHOW MASTER STATUS\"";
-				exec($cmdStatus, $statusOutput, $statusCode);
-
-				if ($statusCode !== 0 || count($statusOutput) < 2) {
-					throw new \Exception("No se pudo obtener el estado del Binary Log.");
-				}
-
-				// Buscamos el nombre del archivo y la posición del Binary Log
-				foreach ($statusOutput as $line) {
-					if (strpos($line, 'mysql-bin.') !== false) {
-						preg_match('/(mysql-bin\.\d+)\s+(\d+)/', $line, $match);
-
-						if (!empty($match[1]) && !empty($match[2])) {
-							$checkpointAntes = [
-								'file' => $match[1],
-								'position' => (int)$match[2]
-							];
-							break;
-						}
-					}
-				}
-				// Si no encontramos el punto de control, detenemos el respaldo
-				if (!$checkpointAntes) {
-					throw new \Exception("No se pudo obtener el punto de control del Binary Log.");
-				}
-			}
-
-			// respaldo de logs (solo para el corte de logs binarios, sin datos ni estructuras, pero forzando el flush para marcar el punto de control)
+			// respaldo de logs (solo para el corte de logs binarios)
 			if ($tipo === 'log') {
+				$mysqlBin = $this->getEjecutable('mysql');
+				$auth = $this->getAuth();
 				$comandoFlush = "{$mysqlBin} {$auth} -e \"FLUSH LOGS;\" 2>&1";
 				system($comandoFlush, $estadoFlush);
 
-				if ($estadoFlush === 0) {
-					file_put_contents($bdSistema, "-- Corte automático de Logs Binarios de Transacciones (Punto de Control) el $date.\n");
-					file_put_contents($bdSeguridad, "-- Log de Seguridad transaccional sincronizado el $date.\n");
-					// Forzamos el estado a 0 (éxito) para el procesamiento del ZIP
-					$estadoSi = 0;
-					$estadoSe = 0;
+				if ($estadoFlush !== 0) {
+					throw new \Exception("No se pudo cortar el Binary Log para el respaldo de tipo log.");
 				}
+
+				file_put_contents($bdSistema, "-- Corte automático de Logs Binarios de Transacciones (Punto de Control) el $date.\n");
+				file_put_contents($bdSeguridad, "-- Log de Seguridad transaccional sincronizado el $date.\n");
 			}
 
-			//respaldo incremental (solo datos nuevos desde el último respaldo, sin estructuras ni triggers para evitar conflictos)
-			elseif ($tipo === 'incremental') {
-
-				$mysqlbinlog = $this->getEjecutable('mysqlbinlog');
-
-				// Obtener el último punto procesado por el respaldo incremental
-				$checkpoint = $this->obtenerCheckpointIncremental();
-
-				// Si es el primer incremental, usamos el checkpoint del respaldo completo
-				if (!$checkpoint) {
-					$checkpoint = $this->obtenerCheckpointBinlog();
-				}
-
-				if (!$checkpoint) {
-					throw new \Exception("No existe un checkpoint para iniciar el respaldo incremental.");
-				}
-
-				// Archivo y posición desde donde comenzarán los nuevos cambios
-				$binlogInicial = $checkpoint['file'];
-				$posicionInicial = $checkpoint['position'];
-
-				// Obtener el Binary Log actualmente activo
-				$cmdStatus = "{$mysqlBin} {$auth} -e \"SHOW MASTER STATUS\"";
-				exec($cmdStatus, $statusOutput, $statusCode);
-
-				if ($statusCode !== 0 || count($statusOutput) < 2) {
-					throw new \Exception("No se pudo obtener el estado del Binary Log.");
-				}
-
-				// Buscar el archivo Binary Log actual
-				$binlogActual = null;
-				$posicionActual = null;
-
-				foreach ($statusOutput as $line) {
-					if (strpos($line, 'mysql-bin.') !== false) {
-
-						preg_match('/(mysql-bin\.\d+)\s+(\d+)/', $line, $match);
-
-						if (!empty($match[1]) && !empty($match[2])) {
-							$binlogActual = $match[1];
-							$posicionActual = (int)$match[2];
-							break;
-						}
-					}
-				}
-
-				if (!$binlogActual || !$posicionActual) {
-					throw new \Exception("No se encontró el archivo o posición del Binary Log actual.");
-				}
-
-				// Rutas de los Binary Logs
-				$binlogInicialPath = "C:\\xampp\\mysql\\data\\{$binlogInicial}";
-				$binlogActualPath = "C:\\xampp\\mysql\\data\\{$binlogActual}";
-
-				// Extraer cambios nuevos de la BD principal
-				$cmdSi = "{$mysqlbinlog} --start-position={$posicionInicial} --database={$this->dbname} \"{$binlogInicialPath}\"";
-
-				if ($binlogActual !== $binlogInicial) {
-					$cmdSi .= " \"{$binlogActualPath}\"";
-				}
-
-				$cmdSi .= " > \"{$bdSistema}\"";
-
-				system($cmdSi, $estadoSi);
-
-				// Extraer cambios nuevos de la BD de seguridad
-				$cmdSe = "{$mysqlbinlog} --start-position={$posicionInicial} --database={$this->dbsegname} \"{$binlogInicialPath}\"";
-
-				if ($binlogActual !== $binlogInicial) {
-					$cmdSe .= " \"{$binlogActualPath}\"";
-				}
-
-				$cmdSe .= " > \"{$bdSeguridad}\"";
-
-				system($cmdSe, $estadoSe);
-
-				// Guardar el nuevo punto hasta donde procesamos el Binary Log
-				if ($estadoSi === 0 && $estadoSe === 0) {
-
-					$this->guardarCheckpointIncremental(
-						$binlogActual,
-						$posicionActual
-					);
-				}
+			// respaldos incremental/diferencial: requieren Binary Log activo
+			elseif ($tipo === 'incremental' || $tipo === 'diferencial') {
+				$this->respaldarBinlog($tipo, $bdSistema, $bdSeguridad);
 			}
 
-			//respaldo diferencial (cambios desde el último completo, pero con estructuras limpias para evitar conflictos de llaves)
-			elseif ($tipo === 'diferencial') {
-
-				$mysqlbinlog = $this->getEjecutable('mysqlbinlog');
-
-				// Obtenemos el punto donde terminó el último respaldo completo
-				$checkpoint = $this->obtenerCheckpointBinlog();
-
-				if (!$checkpoint) {
-					throw new \Exception("No existe un checkpoint del respaldo completo.");
-				}
-
-				// Archivo y posición desde donde comenzará el diferencial
-				$binlogInicial = $checkpoint['file'];
-				$posicionInicial = $checkpoint['position'];
-
-				// Obtener el Binary Log actualmente activo
-				$cmdStatus = "{$mysqlBin} {$auth} -e \"SHOW MASTER STATUS\"";
-				exec($cmdStatus, $statusOutput, $statusCode);
-
-				if ($statusCode !== 0 || count($statusOutput) < 2) {
-					throw new \Exception("No se pudo obtener el estado del Binary Log.");
-				}
-
-				// Buscar el archivo Binary Log actual
-				$binlogActual = null;
-
-				foreach ($statusOutput as $line) {
-					if (strpos($line, 'mysql-bin.') !== false) {
-						preg_match('/mysql-bin\.\d+/', $line, $match);
-
-						if (!empty($match[0])) {
-							$binlogActual = $match[0];
-							break;
-						}
-					}
-				}
-
-				if (!$binlogActual) {
-					throw new \Exception("No se encontró el archivo Binary Log actual.");
-				}
-
-				// Rutas de los Binary Logs
-				$binlogInicialPath = "C:\\xampp\\mysql\\data\\{$binlogInicial}";
-				$binlogActualPath = "C:\\xampp\\mysql\\data\\{$binlogActual}";
-
-				// Extraer cambios de la base principal desde el checkpoint
-				$cmdSi = "{$mysqlbinlog} --start-position={$posicionInicial} --database={$this->dbname} \"{$binlogInicialPath}\"";
-
-				if ($binlogActual !== $binlogInicial) {
-					$cmdSi .= " \"{$binlogActualPath}\"";
-				}
-
-				$cmdSi .= " > \"{$bdSistema}\"";
-
-				system($cmdSi, $estadoSi);
-
-				// Extraer cambios de la base de seguridad desde el checkpoint
-				$cmdSe = "{$mysqlbinlog} --start-position={$posicionInicial} --database={$this->dbsegname} \"{$binlogInicialPath}\"";
-
-				if ($binlogActual !== $binlogInicial) {
-					$cmdSe .= " \"{$binlogActualPath}\"";
-				}
-
-				$cmdSe .= " > \"{$bdSeguridad}\"";
-
-				system($cmdSe, $estadoSe);
-			}
-
-			//resplado completo o por defecto
 			// respaldo completo o por defecto
 			else {
+				// El Binary Log es opcional para el respaldo completo. Si está
+				// activo se guarda el punto de control; si no, el volcado sigue.
+				$estadoBinlog = $this->obtenerEstadoBinlog();
+				$flagsBinlog = '';
 
-				// Guardamos el estado del Binary Log antes del respaldo
-				// para saber desde qué punto comenzará el diferencial.
-				$cmdStatus = "{$mysqlBin} {$auth} -e \"SHOW MASTER STATUS\"";
-				exec($cmdStatus, $statusOutput, $statusCode);
-
-				$checkpointAntes = null;
-
-				// Buscamos el archivo y posición actual del Binary Log
-				foreach ($statusOutput as $line) {
-					if (strpos($line, 'mysql-bin.') !== false) {
-						preg_match('/(mysql-bin\.\d+)\s+(\d+)/', $line, $match);
-
-						if (!empty($match[1]) && !empty($match[2])) {
-							$checkpointAntes = [
-								'file' => $match[1],
-								'position' => (int)$match[2]
-							];
-							break;
-						}
-					}
-				}
-
-				// Respaldo completo de la base de seguridad
-				$cmdSe = "{$mysqldump} {$auth} --single-transaction --routines --triggers --events {$this->dbsegname} > \"{$bdSeguridad}\"";
-				system($cmdSe, $estadoSe);
-
-				// Respaldo completo de la base principal
-				// --flush-logs inicia un nuevo archivo Binary Log después del respaldo.
-				$cmdSi = "{$mysqldump} {$auth} --flush-logs --master-data=2 --single-transaction --routines --triggers --events {$this->dbname} > \"{$bdSistema}\"";
-				system($cmdSi, $estadoSi);
-
-				// Guardamos el punto del Binary Log del respaldo completo
-				// para que el diferencial lo pueda utilizar posteriormente.
-				if ($estadoSi === 0 && $estadoSe === 0 && $checkpointAntes) {
-					$this->guardarCheckpointBinlog(
-						$checkpointAntes['file'],
-						$checkpointAntes['position']
-					);
-				}
-			}
-
-			$estado = ($estadoSi === 0 && $estadoSe === 0) ? 0 : 1;
-
-
-			if ($estado === 0 && file_exists($bdSistema) && file_exists($bdSeguridad)) {
-
-				$zip = new ZipArchive();
-				$nombreZip = $backupRuta . "{$prefijo}bd-$date.zip";
-
-				if ($zip->open($nombreZip, ZipArchive::CREATE | ZipArchive::OVERWRITE)) {
-					$zip->addFile($bdSistema, basename($bdSistema));
-					$zip->addFile($bdSeguridad, basename($bdSeguridad));
-					$zip->close();
-				}
-
-				if (file_exists($nombreZip) && filesize($nombreZip) > 0) {
-					// Solo si el ZIP es válido eliminamos los archivos temporales sueltos
-					unlink($bdSistema);
-					unlink($bdSeguridad);
-
-					$this->commit();
-					return true;
+				if ($estadoBinlog) {
+					$flagsBinlog = '--flush-logs --master-data=2';
 				} else {
-					throw new \Exception("La extensión ZipArchive falló al empaquetar el respaldo en formato comprimido.");
+					$avisos[] = "El Binary Log está desactivado; el respaldo completo se generó sin punto de control para diferenciales.";
 				}
-			} else {
-				throw new \Exception("Error en la ejecución del volcado físico para el tipo: $tipo (Estado General: $estado)");
+
+				$respaldoSeguridad = $this->volcarBaseDatos(
+					$this->dbsegname,
+					$bdSeguridad,
+					'--single-transaction --triggers --events --default-character-set=utf8mb4'
+				);
+
+				if (!$respaldoSeguridad['ok']) {
+					throw new \Exception("No se pudo respaldar la base de seguridad: " . $respaldoSeguridad['error']);
+				}
+				if (!empty($respaldoSeguridad['warning'])) {
+					$avisos[] = $respaldoSeguridad['warning'];
+				}
+
+				$respaldoSistema = $this->volcarBaseDatos(
+					$this->dbname,
+					$bdSistema,
+					'--single-transaction --triggers --events --default-character-set=utf8mb4',
+					$flagsBinlog
+				);
+
+				if (!$respaldoSistema['ok']) {
+					throw new \Exception("No se pudo respaldar la base principal: " . $respaldoSistema['error']);
+				}
+				if (!empty($respaldoSistema['warning'])) {
+					$avisos[] = $respaldoSistema['warning'];
+				}
+
+				// El punto correcto para el diferencial es el que mysqldump
+				// dejó escrito con --master-data=2, no el anterior al volcado.
+				if ($estadoBinlog) {
+					$checkpoint = $this->obtenerCheckpointDesdeDump($bdSistema);
+
+					if (!$checkpoint) {
+						$checkpoint = $estadoBinlog;
+						$avisos[] = "No se pudo leer el punto de control desde el volcado; se usó el estado previo del Binary Log.";
+					}
+
+					$this->guardarCheckpointBinlog($checkpoint['file'], $checkpoint['position']);
+				}
 			}
-		} catch (\Exception $e) {
-			$this->rollBack();
-			if (isset($bdSistema) && file_exists($bdSistema)) unlink($bdSistema);
-			if (isset($bdSeguridad) && file_exists($bdSeguridad)) unlink($bdSeguridad);
+
+			if (!file_exists($bdSistema) || !file_exists($bdSeguridad)) {
+				throw new \Exception("El volcado no generó los archivos SQL esperados para el tipo: $tipo.");
+			}
+
+			$zip = new ZipArchive();
+			$nombreZip = $backupRuta . "{$prefijo}bd-$date.zip";
+
+			if ($zip->open($nombreZip, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
+				throw new \Exception("La extensión ZipArchive no pudo abrir el archivo de respaldo.");
+			}
+
+			$zip->addFile($bdSistema, basename($bdSistema));
+			$zip->addFile($bdSeguridad, basename($bdSeguridad));
+			$zip->close();
+
+			if (!file_exists($nombreZip) || filesize($nombreZip) <= 0) {
+				throw new \Exception("La extensión ZipArchive falló al empaquetar el respaldo en formato comprimido.");
+			}
+
+			// Solo si el ZIP es válido eliminamos los archivos temporales sueltos
+			unlink($bdSistema);
+			unlink($bdSeguridad);
+
+			$this->ultimoAviso = count($avisos) > 0 ? implode(' ', array_unique($avisos)) : null;
+			return true;
+		} catch (\Throwable $e) {
+			if ($bdSistema && file_exists($bdSistema)) unlink($bdSistema);
+			if ($bdSeguridad && file_exists($bdSeguridad)) unlink($bdSeguridad);
 			return $e->getMessage();
 		}
 	}
 
-	public function traerBds($backupRuta)
+	/**
+	 * Respaldos incremental/diferencial basados en el Binary Log.
+	 * Se conserva el comportamiento existente, pero con rutas configurables
+	 * y errores claros cuando el Binary Log no está activo.
+	 */
+	private function respaldarBinlog($tipo, $bdSistema, $bdSeguridad)
 	{
-		// buscar todos los archivos ZIP de respaldo
-		$archivosZip = glob($backupRuta . "full_*.zip");
-		if (!empty($archivosZip)) {
-			// Ordenar por fecha de modificación
-			usort($archivosZip, function ($a, $b) {
-				return filemtime($b) - filemtime($a);
-			});
+		$estadoActual = $this->obtenerEstadoBinlog();
 
-			$archivosZipB = [];
-			foreach ($archivosZip as $value) {
-				$archivosZipB[] = basename($value, ".zip");
+		if (!$estadoActual) {
+			throw new \Exception("El Binary Log está desactivado. Active el Binary Log para respaldos incrementales o diferenciales.");
+		}
+
+		$checkpoint = ($tipo === 'incremental')
+			? $this->obtenerCheckpointIncremental()
+			: $this->obtenerCheckpointBinlog();
+
+		if (!$checkpoint && $tipo === 'incremental') {
+			$checkpoint = $this->obtenerCheckpointBinlog();
+		}
+
+		if (!$checkpoint) {
+			throw new \Exception("No existe un checkpoint del respaldo completo. Ejecute primero un respaldo completo.");
+		}
+
+		$mysqlbinlog = $this->getEjecutable('mysqlbinlog');
+		$binlogDir = $this->getBinlogDir();
+		$binlogInicialPath = $binlogDir . DIRECTORY_SEPARATOR . $checkpoint['file'];
+		$binlogActualPath = $binlogDir . DIRECTORY_SEPARATOR . $estadoActual['file'];
+
+		$trabajos = [
+			$this->dbname => $bdSistema,
+			$this->dbsegname => $bdSeguridad,
+		];
+
+		foreach ($trabajos as $db => $archivo) {
+			$comando = "{$mysqlbinlog} --start-position={$checkpoint['position']} --database={$db} \"{$binlogInicialPath}\"";
+
+			if ($estadoActual['file'] !== $checkpoint['file']) {
+				$comando .= " \"{$binlogActualPath}\"";
 			}
 
-			return $archivosZipB;
-		} else {
-			return "noExisteRespaldos";
+			$comando .= " > \"{$archivo}\" 2>&1";
+
+			$salida = [];
+			$estado = 1;
+			exec($comando, $salida, $estado);
+
+			if ($estado !== 0 || !file_exists($archivo) || filesize($archivo) <= 0) {
+				throw new \Exception("No se pudo generar el respaldo {$tipo} para " . basename($archivo) . ". " . implode(' ', $salida));
+			}
 		}
+
+		if ($tipo === 'incremental') {
+			$this->guardarCheckpointIncremental($estadoActual['file'], $estadoActual['position']);
+		}
+	}
+
+	public function getUltimoAviso()
+	{
+		return $this->ultimoAviso;
+	}
+
+	public function traerBds($backupRuta)
+	{
+		// Buscar respaldos completos (los incrementales/diferenciales no se
+		// pueden restaurar solos, necesitan su cadena completa).
+		$archivosZip = glob($backupRuta . "full_*.zip");
+
+		if (empty($archivosZip)) {
+			$archivosZip = glob($backupRuta . "*.zip");
+		}
+
+		if (empty($archivosZip)) {
+			return [];
+		}
+
+		// Ordenar por fecha de modificación (más reciente primero)
+		usort($archivosZip, function ($a, $b) {
+			return filemtime($b) - filemtime($a);
+		});
+
+		$archivosZipB = [];
+		foreach ($archivosZip as $value) {
+			$archivosZipB[] = basename($value, ".zip");
+		}
+
+		return $archivosZipB;
 	}
 
 	public function traerBdsNube($backupRuta)
 	{
 		// cambiamos todas / por \\ y eliminamos la ultima.
 		$backupRuta = rtrim(str_replace('/', '\\', $backupRuta), '\\');
-		$rclone = '"C:\\rclone-v1.70.2-windows-amd64\\rclone.exe"';
+		$rclone = $this->getRclonePath();
 
 		// dentro del comando se agrega las comillas con el delimitador \"
 		$comando = "$rclone copy almacen:/bases/ \"$backupRuta\" --include \"*.zip\" --ignore-existing -v";
@@ -474,65 +581,71 @@ class ModeloMantenimiento extends ModelBase
 
 	public function restaurarBackup($backupRuta, $nombreZip)
 	{
+		$carpetaDesconp = rtrim($backupRuta, '\\/') . DIRECTORY_SEPARATOR . "desconp" . DIRECTORY_SEPARATOR;
+
 		try {
-			// Corregimos la asignación de la ruta completa
-			if (strpos($nombreZip, $backupRuta) === false) {
-				$rutaCompletaZip = $backupRuta . $nombreZip;
-			} else {
-				$rutaCompletaZip = $nombreZip;
+			// Nunca aceptar rutas relativas/absolutas enviadas por el cliente:
+			// solo el nombre del ZIP dentro de la carpeta de respaldos.
+			$nombreZip = basename(str_replace('\\', '/', (string)$nombreZip));
+
+			if (substr(strtolower($nombreZip), -4) !== '.zip') {
+				$nombreZip .= '.zip';
 			}
 
-			if (strpos($rutaCompletaZip, '.zip') === false) {
-				$rutaCompletaZip .= '.zip';
-			}
+			$rutaCompletaZip = rtrim($backupRuta, '\\/') . DIRECTORY_SEPARATOR . $nombreZip;
 
 			if (!file_exists($rutaCompletaZip)) {
 				return "No existe el archivo ZIP local en la ruta: " . $rutaCompletaZip;
 			}
 
-			// Crear carpeta temporal de descompresión
-			$carpetaDesconp = $backupRuta . "desconp/";
-			if (!file_exists($carpetaDesconp)) {
-				mkdir($carpetaDesconp, 0777, true);
+			// Limpiar restos de restauraciones anteriores para no procesar SQL viejos.
+			$this->borrarDirectorio($carpetaDesconp);
+			if (!mkdir($carpetaDesconp, 0777, true) && !is_dir($carpetaDesconp)) {
+				return "No se pudo crear la carpeta temporal de descompresión.";
 			}
 
-			// Extraer el ZIP
+			// Extraer el ZIP validando que no traiga rutas de escape.
 			$zip = new ZipArchive();
-			if ($zip->open($rutaCompletaZip) === TRUE) {
-				$zip->extractTo($carpetaDesconp);
-				$zip->close();
-			} else {
+			if ($zip->open($rutaCompletaZip) !== TRUE) {
 				return "Error al abrir el archivo ZIP local: " . basename($rutaCompletaZip);
 			}
+
+			for ($i = 0; $i < $zip->numFiles; $i++) {
+				$entrada = $zip->getNameIndex($i);
+				if ($entrada === false || strpos($entrada, '..') !== false || preg_match('#^[\\\\/]#', $entrada)) {
+					$zip->close();
+					return "El archivo ZIP contiene rutas no válidas.";
+				}
+			}
+
+			if (!$zip->extractTo($carpetaDesconp)) {
+				$zip->close();
+				return "No se pudo descomprimir el archivo ZIP local.";
+			}
+			$zip->close();
 
 			// Buscar archivos SQL extraídos
 			$archivosSql = glob($carpetaDesconp . "*.sql");
 			if (empty($archivosSql)) {
+				$this->borrarDirectorio($carpetaDesconp);
 				return "No se encontraron archivos SQL dentro del respaldo.";
 			}
+
 			// SEPARAR Y FORZAR ORDEN DE RESTAURACIÓN (Seguridad primero)
-			// No ignoramos los incrementales porque también deben poder restaurarse.
 			$archivoSeguridad = null;
 			$archivoPrincipal = null;
 			$otrosArchivos = [];
 
 			foreach ($archivosSql as $archiSql) {
-
-				// Identificamos el SQL de la base de seguridad
 				if (strpos($archiSql, 'bdseguri') !== false) {
 					$archivoSeguridad = $archiSql;
-
-					// Identificamos el SQL de la base principal
 				} elseif (strpos($archiSql, 'bd_') !== false) {
 					$archivoPrincipal = $archiSql;
-
-					// Cualquier otro SQL queda separado
 				} else {
 					$otrosArchivos[] = $archiSql;
 				}
 			}
 
-			// Armamos la lista final asegurando el orden correcto
 			$archivosAProcesar = [];
 			if ($archivoSeguridad) {
 				$archivosAProcesar[] = $archivoSeguridad; // Primero va la seguridad
@@ -542,37 +655,31 @@ class ModeloMantenimiento extends ModelBase
 			}
 			$archivosAProcesar = array_merge($archivosAProcesar, $otrosArchivos);
 
-			// ======================================================================
-
-			$mysqlBin = "/opt/lampp/bin/mysql";
-			if (!file_exists($mysqlBin)) {
-				$mysqlBin = $this->getEjecutable('mysql');
+			if (empty($archivosAProcesar)) {
+				$this->borrarDirectorio($carpetaDesconp);
+				return "No se encontraron archivos SQL reconocibles dentro del respaldo.";
 			}
 
-			$username = $this->user;
-			$passwordStr = (!empty($this->password)) ? "-p\"{$this->password}\"" : "";
-			$auth = "-u{$username} {$passwordStr}";
+			$mysqlBin = $this->getEjecutable('mysql');
+			$auth = $this->getAuth();
 
 			foreach ($archivosAProcesar as $archiSql) {
+				$bd = (strpos($archiSql, 'bdseguri') !== false) ? $this->dbsegname : $this->dbname;
 
-				if (strpos($archiSql, 'bdseguri') !== false) {
-					$bd = $this->dbsegname;
-				} else {
-					$bd = $this->dbname;
-				}
-
-				$flagsBds = "--force";
+				// Evita fallos de permisos por DEFINER=root al restaurar con
+				// el usuario de aplicación (sin SUPER).
+				$this->quitarDefiner($archiSql);
 
 				if (strtoupper(substr(PHP_OS, 0, 3)) === 'WIN') {
 					// WINDOWS: ejecutamos directamente el SQL sobre la base correspondiente
-					$comando = "cmd /c \"\"{$mysqlBin}\" {$auth} --init-command=\"SET FOREIGN_KEY_CHECKS=0;\" {$bd} < \"{$archiSql}\" 2>&1\"";
+					$comando = "cmd /c \"\"{$mysqlBin}\" {$auth} --default-character-set=utf8mb4 --init-command=\"SET FOREIGN_KEY_CHECKS=0;\" {$bd} < \"{$archiSql}\" 2>&1\"";
 				} else {
 					// Linux: usamos SOURCE para ejecutar el archivo SQL
-					$comando = "{$mysqlBin} {$auth} {$flagsBds} {$bd} -e \"SET FOREIGN_KEY_CHECKS=0; SOURCE {$archiSql}; SET FOREIGN_KEY_CHECKS=1;\" 2>&1";
+					$comando = "{$mysqlBin} {$auth} --default-character-set=utf8mb4 --force {$bd} -e \"SET FOREIGN_KEY_CHECKS=0; SOURCE {$archiSql}; SET FOREIGN_KEY_CHECKS=1;\" 2>&1";
 				}
 
-				// Inicializamos el array para capturar errores
 				$salidaError = [];
+				$estado = 1;
 				exec($comando, $salidaError, $estado);
 
 				if ($estado !== 0) {
@@ -588,23 +695,17 @@ class ModeloMantenimiento extends ModelBase
 						$errorConsola = implode(" | ", $salidaError);
 					}
 
+					$this->borrarDirectorio($carpetaDesconp);
 					return "Error restaurando la base de datos local ({$bd}). Detalle: " . $errorConsola;
 				}
 			}
 
 			// Limpieza de archivos temporales procesados
-			foreach ($archivosSql as $archiSql) {
-				if (file_exists($archiSql)) {
-					unlink($archiSql);
-				}
-			}
-
-			if (is_dir($carpetaDesconp)) {
-				rmdir($carpetaDesconp);
-			}
+			$this->borrarDirectorio($carpetaDesconp);
 
 			return "Restauración exitosa procesada correctamente en la máquina local.";
-		} catch (\Exception $e) {
+		} catch (\Throwable $e) {
+			$this->borrarDirectorio($carpetaDesconp);
 			return $e->getMessage();
 		}
 	}

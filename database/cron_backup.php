@@ -23,7 +23,7 @@ use App\modelos\ModeloMantenimiento;
 
 //tomo el tipo de respaldo desde la consola, si no hay, se hará un respaldo completo por defecto
 $tipo = isset($argv[1]) ? $argv[1] : 'completo';
-$backupRuta = __DIR__ . "/../src/config/backups/";
+$backupRuta = BACKUP_DIR_COS . DIRECTORY_SEPARATOR;
 
 if (!is_dir($backupRuta)) {
     mkdir($backupRuta, 0777, true);

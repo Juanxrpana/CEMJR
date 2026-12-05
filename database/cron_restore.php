@@ -19,7 +19,7 @@ require_once $baseDir . "/src/modelos/ModeloMantenimiento.php";
 
 use App\modelos\ModeloMantenimiento;
 
-$backupRuta = $baseDir . "/src/config/backups/";
+$backupRuta = BACKUP_DIR_COS . DIRECTORY_SEPARATOR;
 
 //tomo el .zip de la consola, si no hay, se buscará el más reciente automáticamente
 $archivoZip = isset($argv[1]) ? $argv[1] : 'nohay';

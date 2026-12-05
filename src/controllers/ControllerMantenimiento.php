@@ -4,6 +4,8 @@ use App\modelos\ModeloBitacora;
 use App\modelos\ModeloMantenimiento;
 use App\modelos\ModeloPermisos;
 
+require_once __DIR__ . '/../config/config.php';
+
 
 function mantenimiento($parametro)
 {
@@ -12,9 +14,24 @@ function mantenimiento($parametro)
 	require_once './src/vistas/vistaMantenimiento/mantenimiento.php';
 }
 
+/**
+ * Las acciones de mantenimiento modifican archivos/base de datos, por lo que
+ * comparten la misma validación CSRF que el resto del sistema.
+ */
+function mantenimientoValidarCsrf()
+{
+	$csrf_token = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? $_POST['csrf_token'] ?? null;
+
+	if (empty($_SESSION['csrf_token']) || empty($csrf_token) || !hash_equals($_SESSION['csrf_token'], $csrf_token)) {
+		http_response_code(403);
+		echo json_encode(['ok' => false, 'error' => 'Token CSRF inválido. Recargue la página e intente de nuevo.']);
+		exit;
+	}
+}
+
 function bajarBdsNube($parametro)
 {
-	$backupRuta = __DIR__ . "/../config/backups/";
+	$backupRuta = BACKUP_DIR_COS . DIRECTORY_SEPARATOR;
 	// Crea la carpeta de respaldos si no existe
 	if (!is_dir($backupRuta)) {
 		mkdir($backupRuta, 0777, true);
@@ -30,7 +47,7 @@ function consultarBd($parametro)
 	if (session_status() !== PHP_SESSION_ACTIVE) {
 		session_start();
 	}
-	$backupRuta = __DIR__ . "/../config/backups/";
+	$backupRuta = BACKUP_DIR_COS . DIRECTORY_SEPARATOR;
 	// Crea la carpeta de respaldos si no existe
 	if (!is_dir($backupRuta)) {
 		mkdir($backupRuta, 0777, true);
@@ -50,19 +67,24 @@ function generarRespaldo($parametro)
 			session_start();
 		}
 
-		if (!$_SESSION["validarPBD"]) {
+		if (empty($_SESSION["validarPBD"])) {
 			http_response_code(409);
 			echo json_encode(['ok' => false, 'error' => "Error, no tiene permiso para realizar esta acción"]);
 			exit;
 		}
 
-		$backupRuta = __DIR__ . "/../config/backups/";
+		mantenimientoValidarCsrf();
+
+		$backupRuta = BACKUP_DIR_COS . DIRECTORY_SEPARATOR;
 		if (!is_dir($backupRuta)) {
 			mkdir($backupRuta, 0777, true);
 		}
 
 		// Lee el tipo enviado desde el JS (por defecto manual siempre será completo)
 		$tipo = isset($_POST['tipo']) ? $_POST['tipo'] : 'completo';
+		if (!in_array($tipo, ['completo', 'diferencial', 'incremental', 'log'], true)) {
+			$tipo = 'completo';
+		}
 
 		$modeloMantenimiento = new ModeloMantenimiento();
 		$modeloBitacora = new ModeloBitacora();
@@ -76,11 +98,17 @@ function generarRespaldo($parametro)
 			$modeloBitacora->setActividad("Se ha realizado un respaldo ({$tipo}) manual de la base de datos");
 			$modeloBitacora->insertarBitacora();
 
-			echo json_encode(['ok' => true, 'message' => "La copia de seguridad se creó con éxito."]);
+			$respuesta = "La copia de seguridad se creó con éxito.";
+			$aviso = $modeloMantenimiento->getUltimoAviso();
+			if (!empty($aviso)) {
+				$respuesta .= " " . $aviso;
+			}
+
+			echo json_encode(['ok' => true, 'message' => $respuesta]);
 		} else {
 			throw new Exception($mensaje);
 		}
-	} catch (Exception $e) {
+	} catch (\Throwable $e) {
 		http_response_code(409);
 		echo json_encode(['ok' => false, 'error' => $e->getMessage()]);
 		exit;
@@ -94,13 +122,15 @@ function restaurarRespaldo($parametro)
 			session_start();
 		}
 
-		if (!$_SESSION["validarPBD"]) {
+		if (empty($_SESSION["validarPBD"])) {
 			http_response_code(409);
 			echo json_encode(['ok' => false, 'error' => "Error, no tiene permiso para ejecutar la restauración."]);
 			exit;
 		}
 
-		$backupRuta = __DIR__ . "/../config/backups/";
+		mantenimientoValidarCsrf();
+
+		$backupRuta = BACKUP_DIR_COS . DIRECTORY_SEPARATOR;
 		if (!is_dir($backupRuta)) {
 			mkdir($backupRuta, 0777, true);
 		}
@@ -110,7 +140,7 @@ function restaurarRespaldo($parametro)
 
 		// Si el JS envió un archivo específico a restaurar
 		if (isset($parametro[0]) && $parametro[0] != "nohay") {
-			$archivoSujeto = $parametro[0];
+			$archivoSujeto = basename(str_replace('\\', '/', $parametro[0]));
 
 			// Si el nombre ya trae el .zip desde el JS, no se lo duplicamos
 			if (strpos($archivoSujeto, '.zip') !== false) {
@@ -121,10 +151,15 @@ function restaurarRespaldo($parametro)
 				$nombreZip = $archivoSujeto . ".zip";
 			}
 		} else {
-			// Si no envió nada ("nohay"), buscamos de forma automática el respaldo más reciente
-			$archivosZip = glob($backupRuta . "bd-*.zip");
+			// Si no envió nada ("nohay"), buscamos de forma automática el
+			// respaldo completo más reciente.
+			$archivosZip = glob($backupRuta . "full_*.zip");
 
-			// Si no encuentra con 'bd-', buscamos cualquier ZIP con prefijo que esté en la carpeta
+			if (empty($archivosZip)) {
+				$archivosZip = glob($backupRuta . "bd-*.zip");
+			}
+
+			// Compatibilidad con respaldos antiguos o con otro prefijo
 			if (empty($archivosZip)) {
 				$archivosZip = glob($backupRuta . "*.zip");
 			}
@@ -158,7 +193,7 @@ function restaurarRespaldo($parametro)
 		} else {
 			echo json_encode(['ok' => false, 'error' => $result]);
 		}
-	} catch (InvalidArgumentException $e) {
+	} catch (\Throwable $e) {
 		http_response_code(409);
 		echo json_encode(['ok' => false, 'error' => $e->getMessage()]);
 		exit;
@@ -169,14 +204,21 @@ function verificacionU()
 	if (session_status() !== PHP_SESSION_ACTIVE) {
 		session_start();
 	}
-	$_SESSION["validarPBD"] = false;
-	$modeloMantenimiento = new ModeloMantenimiento();
 
-	$modeloMantenimiento->setUsuario($_POST["usuario"]);
-	$modeloMantenimiento->setPassword($_POST["password"]);
-	$resultado = $modeloMantenimiento->verifU();
-	$_SESSION["validarPBD"] = ($resultado) ? true : false;
-	echo json_encode(($resultado) ? true : false);
+	$_SESSION["validarPBD"] = false;
+	mantenimientoValidarCsrf();
+
+	try {
+		$modeloMantenimiento = new ModeloMantenimiento();
+		$modeloMantenimiento->setUsuario($_POST["usuario"] ?? '');
+		$modeloMantenimiento->setPassword($_POST["password"] ?? '');
+		$resultado = $modeloMantenimiento->verifU();
+		$_SESSION["validarPBD"] = ($resultado) ? true : false;
+		echo json_encode(($resultado) ? true : false);
+	} catch (\Throwable $e) {
+		$_SESSION["validarPBD"] = false;
+		echo json_encode(false);
+	}
 }
 
 function permisos($id_rol, $permiso, $modulo)
