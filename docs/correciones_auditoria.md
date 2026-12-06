@@ -322,54 +322,36 @@ Debe fallar. Si MariaDB es 10.4 y no tiene `require_secure_transport`, usar `REQ
 
 ## VPS-BACKUP — Copia externa y descarga al PC
 
-**Estado:** implementado en código; pendiente de verificación en el VPS.
+**Estado:** Cerrado. Cron, nube, checksums `.sql.gz`, descarga y restauraciones verificados en el VPS.
 
-### Qué se agregó
+### Qué quedó funcionando
 
-- `ModeloMantenimiento::generateBackup()` sube el ZIP a rclone después de crearlo y verifica que el tamaño remoto coincida.
-- La copia externa se activa con `RCLONE_REMOTE` y `RCLONE_BACKUP_PATH` en `.env`.
-- `database/cron_backup_verify.php` compara los ZIP locales con la copia externa y sale con código 1 si falta algo o difiere.
-- La descarga desde el VPS al PC ahora existe en el módulo de mantenimiento:
-  - al generar una copia, el navegador descarga el ZIP automáticamente;
-  - la tabla de respaldos incluye un botón **Descargar**;
-  - la descarga exige la verificación de contraseña y el token CSRF.
-- `scripts/backups/windows/descargar_backup_vps.ps1` permite bajar el último ZIP por SCP directamente a `Descargas` (o al Escritorio con `-Destino`).
+- Cron de aaPanel a las 02:01, junto al backup MIDI.
+- `scripts/backups/linux/backup_bd_cron.sh`:
+  - `mysqldump --single-transaction`,
+  - gzip,
+  - SHA-256,
+  - `rclone copy --checksum` a `midi-crypt:midi/db`,
+  - `rclone check` con `--one-way`.
+- `generateBackup()` sube el ZIP por rclone y genera `.sha256`.
+- Los respaldos importados generan `.sha256`.
+- Mantenimiento lista **VPS / Nube / Importados**, permite subir `.zip`/`.sql.gz` y restaurar directo desde la nube.
+- Restauraciones probadas por el responsable: VPS ZIP, VPS `.sql.gz`, nube e importados.
+- ZIP viejos: se pueden backfillear con `sha256sum`; no es requisito para restaurar.
 
-### Variables nuevas en `.env` del VPS
+### Retención — decisión 2026-12-06
 
-```env
-RCLONE_REMOTE=almacen
-RCLONE_BACKUP_PATH=/bases
-```
+- **Local:** 30 días (`RETENTION_DAYS=30` en el script).
+- **Remota:** sin borrado automático. Se conservan todos los `cemjr_*`.
+- Se ejecutó el `--dry-run` de 90 días y se decidió **no aplicar** el borrado. La retención remota queda indefinida por decisión del responsable.
 
-Si el remoto ya incluye ruta, por ejemplo `RCLONE_REMOTE=almacen:/bases`, no hace falta `RCLONE_BACKUP_PATH`.
+### Evidencia
 
-### Comandos de verificación
-
-En el VPS:
-
-```bash
-cd /www/wwwroot/Sistema-del--CEM--JEHOVA-RAFA
-set -a; . ./.env; set +a
-rclone listremotes
-rclone lsf "${RCLONE_REMOTE}:${RCLONE_BACKUP_PATH}" --files-only | tail -n 20
-php database/cron_backup_verify.php
-```
-
-En el PC:
-
-```powershell
-cd C:\xampp2\htdocs\repo\CEMJR
-.\scripts\backups\windows\descargar_backup_vps.ps1 `
-  -VpsHost cemjr.duckdns.org -User root `
-  -RemoteDir /www/wwwroot/Sistema-del--CEM--JEHOVA-RAFA/database/respaldos
-```
-
-### Evidencia pendiente
-
-- Salida de `rclone lsf` con el ZIP en la nube.
-- Salida `OK` de `cron_backup_verify.php`.
-- ZIP descargado en el PC y validado con `Get-FileHash`.
+- Ejecución real del cron (`Respaldo de BD completado correctamente`).
+- `sha256sum -c` OK.
+- `rclone check` con `0 differences`.
+- Descarga al PC confirmada.
+- `tests/mantenimiento_listado_test.php`, `mantenimiento_restore_sqlgz_test.php` y `mantenimiento_validacion_test.php` aprobados.
 
 ---
 
@@ -477,7 +459,7 @@ Estado actual:
 - [ ] Generar `.sha256` para los ZIP viejos que ya están en el VPS.
 - [ ] Confirmar en la UI que todos los ZIP muestran `SHA-256` después del backfill.
 - [ ] Restaurar en `bd_restore_test` el `.sql.gz` real del VPS.
-- [ ] Definir y automatizar retención remota (por ejemplo, 90 días solo para `cemjr_*`).
+- [x] Retención remota definida: local 30 días; nube sin borrado automático por decisión del responsable (2026-12-06).
 
 Backfill de ZIP viejos:
 
@@ -628,6 +610,66 @@ SHOW CREATE VIEW bd.view_factura;
 SHOW COLUMNS FROM bd.hospitalizacion;
 SELECT * FROM bd.schema_migrations ORDER BY migracion;
 ```
+
+---
+
+## VPS-4.1 y VPS-4.3 — Logs y alertas
+
+### VPS-4.1 — Log de MariaDB
+
+Ruta confirmada en el VPS:
+
+```text
+/www/server/data/vps-b2456737.err
+```
+
+Rotación aplicada con `logrotate` (daily, 14 rotaciones, `copytruncate`). **Estado: Cerrado.**
+
+```bash
+sudo tee /etc/logrotate.d/cemjr-mariadb >/dev/null <<'EOF'
+/www/server/data/vps-b2456737.err {
+    daily
+    rotate 14
+    missingok
+    notifempty
+    compress
+    delaycompress
+    copytruncate
+}
+EOF
+
+sudo logrotate -d /etc/logrotate.d/cemjr-mariadb
+sudo logrotate -f /etc/logrotate.d/cemjr-mariadb
+ls -lh /www/server/data/vps-b2456737.err*
+```
+
+`copytruncate` evita reiniciar MariaDB: copia el archivo y luego lo trunca.
+
+**Evidencia (2026-12-06):** `logrotate -d` leyó `/etc/logrotate.d/cemjr-mariadb`; el log fue rotado a las 17:00 y existe `vps-b2456737.err.1` de 11K. La revisión semanal queda documentada abajo.
+
+Revisión semanal recomendada:
+
+```bash
+grep -iE 'error|warning|denied|crash' /www/server/data/vps-b2456737.err | tail -n 50
+```
+
+Antes de crear la rotación, verificar que aaPanel no la esté gestionando ya:
+
+```bash
+grep -R "vps-b2456737.err" /etc/logrotate.d /www/server/panel 2>/dev/null
+```
+
+### VPS-4.3 — Alertas CPU/RAM
+
+**Estado: riesgo aceptado.**
+
+- **aaPanel 8.0.7 Free:** la pantalla **System Monitor** solo grafica CPU, memoria y load average; no ofrece configuración de alertas ni umbrales.
+- **Cloudzy:** el panel del proveedor disponible en el VPS no muestra gestión de alertas.
+- Se mantiene el monitoreo visual desde aaPanel y el log de errores de MariaDB con rotación.
+
+Decisión (2026-12-06): no se implementan alertas automáticas porque el proveedor no las ofrece y no se instala un agente externo. Queda como riesgo aceptado por el responsable.
+
+Si más adelante se quiere una alerta real, ya existe `src/config/Mailer.php` y se podría agregar un cron que revise CPU/RAM/disco y envíe correo por SMTP.
 
 ---
 
