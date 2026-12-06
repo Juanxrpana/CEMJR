@@ -569,6 +569,14 @@ class ModeloMantenimiento extends ModelBase
 				throw new \Exception("La extensión ZipArchive falló al empaquetar el respaldo en formato comprimido.");
 			}
 
+			$hashZip = hash_file('sha256', $nombreZip);
+			if ($hashZip !== false) {
+				file_put_contents(
+					$nombreZip . '.sha256',
+					$hashZip . '  ' . basename($nombreZip) . PHP_EOL
+				);
+			}
+
 			// Solo si el ZIP es válido eliminamos los archivos temporales sueltos
 			unlink($bdSistema);
 			unlink($bdSeguridad);
@@ -758,7 +766,7 @@ class ModeloMantenimiento extends ModelBase
 				'archivo'  => basename($zip),
 				'tamano'   => (int)filesize($zip),
 				'fecha'    => date('Y-m-d H:i:s', (int)filemtime($zip)),
-				'checksum' => false,
+				'checksum' => is_file($zip . '.sha256'),
 			];
 		}
 
@@ -876,7 +884,7 @@ class ModeloMantenimiento extends ModelBase
 				'archivo'  => basename($zip),
 				'tamano'   => (int)filesize($zip),
 				'fecha'    => date('Y-m-d H:i:s', (int)filemtime($zip)),
-				'checksum' => false,
+				'checksum' => is_file($zip . '.sha256'),
 			];
 		}
 
@@ -918,11 +926,15 @@ class ModeloMantenimiento extends ModelBase
 			return ['ok' => false, 'error' => 'No se pudo guardar el archivo en el servidor.'];
 		}
 
-		if (str_ends_with($minus, '.sql.gz')) {
-			$hash = hash_file('sha256', $destino);
-			if ($hash !== false) {
-				file_put_contents($destino . '.sha256', $hash . '  ' . basename($destino) . PHP_EOL);
-			}
+		$validacion = $this->validarRespaldoArchivo($destino);
+		if ($validacion !== '') {
+			@unlink($destino);
+			return ['ok' => false, 'error' => $validacion];
+		}
+
+		$hash = hash_file('sha256', $destino);
+		if ($hash !== false) {
+			file_put_contents($destino . '.sha256', $hash . '  ' . basename($destino) . PHP_EOL);
 		}
 
 		return [
@@ -1018,6 +1030,257 @@ class ModeloMantenimiento extends ModelBase
 			: $resultado;
 	}
 
+	/**
+	 * Valida un respaldo antes de guardarlo o restaurarlo.
+	 * Devuelve '' si es seguro o el mensaje de rechazo.
+	 */
+	public function validarRespaldoArchivo(string $ruta): string
+	{
+		if (!is_file($ruta)) {
+			return 'El archivo de respaldo no existe.';
+		}
+
+		if (filesize($ruta) > BACKUP_UPLOAD_MAX_BYTES) {
+			return 'El respaldo supera el tamaño máximo permitido.';
+		}
+
+		$minus = strtolower($ruta);
+
+		if (str_ends_with($minus, '.zip')) {
+			return $this->validarZipRespaldo($ruta);
+		}
+
+		if (str_ends_with($minus, '.sql.gz')) {
+			return $this->validarSqlGzRespaldo($ruta);
+		}
+
+		return 'Solo se permiten respaldos .zip o .sql.gz.';
+	}
+
+	private function validarZipRespaldo(string $ruta): string
+	{
+		$zip = new ZipArchive();
+		$abierto = $zip->open($ruta);
+
+		if ($abierto !== true) {
+			return 'El archivo no es un ZIP válido.';
+		}
+
+		$totalDescomprimido = 0;
+		$tienePrincipal = false;
+		$tieneSeguridad = false;
+
+		try {
+			$numArchivos = $zip->numFiles;
+			if ($numArchivos <= 0) {
+				return 'El ZIP está vacío.';
+			}
+			if ($numArchivos > BACKUP_ZIP_MAX_ENTRIES) {
+				return 'El ZIP contiene demasiados archivos.';
+			}
+
+			for ($i = 0; $i < $numArchivos; $i++) {
+				$nombre = $zip->getNameIndex($i);
+				if (!is_string($nombre) || $nombre === '' || strpos($nombre, "\0") !== false) {
+					return 'El ZIP contiene un nombre de archivo inválido.';
+				}
+
+				$nombre = str_replace('\\', '/', $nombre);
+				if (strpos($nombre, '..') !== false || str_starts_with($nombre, '/')) {
+					return 'El ZIP contiene rutas no permitidas.';
+				}
+				if (str_ends_with($nombre, '/')) {
+					return 'El ZIP no debe contener carpetas.';
+				}
+
+				$base = basename($nombre);
+				if (!preg_match('/^[A-Za-z0-9._-]+\.sql$/i', $base)) {
+					return 'El ZIP solo puede contener archivos .sql.';
+				}
+
+				$stat = $zip->statIndex($i);
+				if (!is_array($stat)) {
+					return 'No se pudo leer la estructura del ZIP.';
+				}
+
+				if (isset($stat['encryption_method']) && (int)$stat['encryption_method'] !== 0) {
+					return 'El ZIP contiene archivos cifrados; no se puede validar.';
+				}
+
+				$atributos = (int)($stat['external_attributes'] ?? 0);
+				$tipo = ($atributos >> 16) & 0170000;
+				if ($tipo === 0120000) {
+					return 'El ZIP contiene enlaces simbólicos.';
+				}
+
+				$tamano = (int)($stat['size'] ?? 0);
+				$comprimido = (int)($stat['comp_size'] ?? 0);
+
+				if ($tamano < 0 || $tamano > BACKUP_UNZIP_MAX_BYTES) {
+					return 'Un archivo del ZIP es demasiado grande.';
+				}
+
+				$totalDescomprimido += $tamano;
+				if ($totalDescomprimido > BACKUP_UNZIP_MAX_BYTES) {
+					return 'El ZIP descomprimido supera el tamaño máximo permitido.';
+				}
+
+				if ($comprimido > 0 && $tamano > 0 && ($tamano / $comprimido) > BACKUP_ZIP_MAX_RATIO) {
+					return 'El ZIP tiene una compresión anómala (posible zip bomb).';
+				}
+
+				if (stripos($base, 'bdseguri') !== false) {
+					$tieneSeguridad = true;
+				} elseif (stripos($base, 'bd_') !== false || stripos($base, 'bd-') !== false) {
+					$tienePrincipal = true;
+				} else {
+					return 'Nombre de SQL no reconocido dentro del ZIP: ' . $base . '.';
+				}
+
+				$stream = $zip->getStream($nombre);
+				if (!$stream) {
+					return 'No se pudo leer ' . $base . ' dentro del ZIP.';
+				}
+
+				$error = $this->escanearSqlStream($stream, 'plain');
+				fclose($stream);
+
+				if ($error !== '') {
+					return $error;
+				}
+			}
+
+			if (!$tienePrincipal || !$tieneSeguridad) {
+				return 'El ZIP debe contener un SQL principal (bd) y uno de seguridad (bdseguri).';
+			}
+
+			return '';
+		} finally {
+			$zip->close();
+		}
+	}
+
+	private function validarSqlGzRespaldo(string $ruta): string
+	{
+		$fh = fopen($ruta, 'rb');
+		if ($fh === false) {
+			return 'No se pudo abrir el archivo .sql.gz.';
+		}
+
+		$magic = fread($fh, 2);
+		fclose($fh);
+
+		if ($magic !== "\x1f\x8b") {
+			return 'El archivo no es un gzip válido.';
+		}
+
+		$gz = gzopen($ruta, 'rb');
+		if ($gz === false) {
+			return 'No se pudo abrir el archivo .sql.gz.';
+		}
+
+		$error = $this->escanearSqlStream($gz, 'gz');
+		gzclose($gz);
+
+		return $error;
+	}
+
+	/** Lee el SQL y rechaza instrucciones peligrosas o de sistema. */
+	private function escanearSqlStream($stream, string $tipo = 'plain'): string
+	{
+		$leer = $tipo === 'gz' ? 'gzgets' : 'fgets';
+		$bytes = 0;
+
+		while (true) {
+			$linea = $leer($stream);
+			if ($linea === false) {
+				break;
+			}
+
+			$bytes += strlen($linea);
+			if ($bytes > BACKUP_UNZIP_MAX_BYTES) {
+				return 'El respaldo descomprimido es demasiado grande.';
+			}
+
+			$trim = ltrim($linea);
+			if ($trim === '' || str_starts_with($trim, '--') || str_starts_with($trim, '#')) {
+				continue;
+			}
+
+			// Las líneas INSERT/REPLACE son datos: solo se revisan posibles
+			// sentencias adicionales después de un punto y coma.
+			if (preg_match('/^(INSERT|REPLACE)\b/i', $trim)) {
+				$partes = preg_split('/;/', $linea);
+				array_shift($partes);
+				foreach ($partes as $parte) {
+					if ($this->sqlPeligroso($parte)) {
+						return 'El respaldo contiene una instrucción SQL no permitida.';
+					}
+				}
+				continue;
+			}
+
+			if ($this->sqlPeligroso($linea)) {
+				return 'El respaldo contiene una instrucción SQL no permitida.';
+			}
+		}
+
+		return '';
+	}
+
+	private function sqlPeligroso(string $sql): bool
+	{
+		$patrones = [
+			'/\bINTO\s+(OUTFILE|DUMPFILE)\b/i',
+			'/\bLOAD_FILE\s*\(/i',
+			'/\bLOAD\s+(DATA|XML)\b/i',
+			'/\b(CREATE|ALTER|DROP)\s+(DATABASE|SCHEMA)\b/i',
+			'/\bUSE\s+(mysql|sys|performance_schema|information_schema)\b/i',
+			'/\b(CREATE|ALTER|DROP)\s+USER\b/i',
+			'/\bGRANT\s+(ALL|SELECT|INSERT|UPDATE|DELETE|CREATE|DROP|ALTER|EXECUTE|USAGE|PROXY|RELOAD|PROCESS|EVENT|TRIGGER)\b/i',
+			'/\bREVOKE\s+(ALL|SELECT|INSERT|UPDATE|DELETE|CREATE|DROP|ALTER|EXECUTE|USAGE|PROXY|RELOAD|PROCESS|EVENT|TRIGGER)\b/i',
+			'/\bSET\s+(GLOBAL|PASSWORD|PERSIST)\b/i',
+			'/\bINSTALL\s+(PLUGIN|SONAME)\b/i',
+			'/\bUNINSTALL\s+(PLUGIN|SONAME)\b/i',
+			'/\bSHUTDOWN\b/i',
+			'/\bSONAME\b/i',
+			'/\bsys_exec\b/i',
+			'/\bsys_eval\b/i',
+			'/\bRESET\s+(MASTER|SLAVE)\b/i',
+			'/\bPURGE\s+BINARY\s+LOGS\b/i',
+			'/\bCHANGE\s+MASTER\b/i',
+			'/\b(START|STOP)\s+(MASTER|SLAVE)\b/i',
+		];
+
+		foreach ($patrones as $patron) {
+			if (preg_match($patron, $sql)) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/** Compara el .sha256 con el archivo; devuelve '' si es válido o no existe. */
+	private function verificarChecksumArchivo(string $ruta): string
+	{
+		$shaPath = $ruta . '.sha256';
+		if (!is_file($shaPath)) {
+			return '';
+		}
+
+		$linea = trim((string)file_get_contents($shaPath));
+		$partes = preg_split('/\s+/', $linea);
+		$esperado = strtolower((string)($partes[0] ?? ''));
+		$real = strtolower((string)hash_file('sha256', $ruta));
+
+		if ($esperado !== '' && !hash_equals($esperado, $real)) {
+			return 'El checksum SHA-256 no coincide con el respaldo ' . basename($ruta) . '.';
+		}
+
+		return '';
+	}
+
 	/** Verifica checksum, descomprime y restaura un .sql.gz. */
 	private function restaurarSqlGzArchivo(string $backupRuta, string $archivo, string $bd): string
 	{
@@ -1028,16 +1291,14 @@ class ModeloMantenimiento extends ModelBase
 			return 'No existe el respaldo .sql.gz en la ruta indicada.';
 		}
 
-		$shaPath = $ruta . '.sha256';
-		if (is_file($shaPath)) {
-			$linea = trim((string)file_get_contents($shaPath));
-			$partes = preg_split('/\s+/', $linea);
-			$esperado = strtolower((string)($partes[0] ?? ''));
-			$real = strtolower((string)hash_file('sha256', $ruta));
+		$errorChecksum = $this->verificarChecksumArchivo($ruta);
+		if ($errorChecksum !== '') {
+			return $errorChecksum;
+		}
 
-			if ($esperado !== '' && !hash_equals($esperado, $real)) {
-				return 'El checksum SHA-256 no coincide con el respaldo ' . basename($ruta) . '.';
-			}
+		$errorValidacion = $this->validarSqlGzRespaldo($ruta);
+		if ($errorValidacion !== '') {
+			return $errorValidacion;
 		}
 
 		$sqlTemp = $ruta . '.restore.sql';
@@ -1126,6 +1387,16 @@ class ModeloMantenimiento extends ModelBase
 
 			if (!file_exists($rutaCompletaZip)) {
 				return "No existe el archivo ZIP local en la ruta: " . $rutaCompletaZip;
+			}
+
+			$errorChecksum = $this->verificarChecksumArchivo($rutaCompletaZip);
+			if ($errorChecksum !== '') {
+				return $errorChecksum;
+			}
+
+			$errorValidacion = $this->validarZipRespaldo($rutaCompletaZip);
+			if ($errorValidacion !== '') {
+				return $errorValidacion;
 			}
 
 			// Limpiar restos de restauraciones anteriores para no procesar SQL viejos.
