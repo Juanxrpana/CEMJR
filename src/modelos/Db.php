@@ -25,11 +25,13 @@ class Db
         $opciones = [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION];
 
         // TLS opcional: en local queda desactivado si DB_SSL_CA está vacío.
-        if (
-            defined('db_ssl_ca')
-            && db_ssl_ca !== ''
-            && defined('PDO::MYSQL_ATTR_SSL_CA')
-        ) {
+        if (defined('db_ssl_ca') && db_ssl_ca !== '') {
+            // Si se pidió TLS pero el driver no lo soporta, no se permite una
+            // conexión silenciosa sin cifrar.
+            if (!defined('PDO::MYSQL_ATTR_SSL_CA')) {
+                throw new PDOException('TLS configurado en DB_SSL_CA, pero pdo_mysql no soporta SSL.');
+            }
+
             $opciones[PDO::MYSQL_ATTR_SSL_CA] = db_ssl_ca;
 
             if (

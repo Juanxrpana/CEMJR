@@ -373,6 +373,71 @@ cd C:\xampp2\htdocs\repo\CEMJR
 
 ---
 
+## VPS-BACKUP — BD junto al cron de MIDI
+
+El backup MIDI ya usa `midi-crypt:midi/db`. Para alinear el respaldo de MariaDB se agregó:
+
+```text
+scripts/backups/linux/backup_bd_cron.sh
+```
+
+Sigue el mismo esquema:
+
+1. `mysqldump --single-transaction` para una copia consistente.
+2. Comprueba que el volcado no esté vacío y tenga `CREATE TABLE`.
+3. `gzip -9`.
+4. `sha256sum` de cada `.gz` y su archivo `.sha256`.
+5. `rclone copy ... --checksum` y `rclone check` contra `midi-crypt:midi/db`.
+
+### Variables recomendadas en `.env`
+
+```env
+BACKUP_DIR=/www/wwwroot/Sistema-del--CEM--JEHOVA-RAFA/database/respaldos
+RCLONE_REMOTE=midi-crypt
+RCLONE_BD_PATH=midi/db
+RETENTION_DAYS=30
+```
+
+El script limpia el `\r` del `.env` al cargarlo, pero conviene convertirlo a LF una vez:
+
+```bash
+cp .env ".env.bak.$(date +%Y%m%d_%H%M%S)"
+sed -i 's/\r$//' .env
+```
+
+### Cron
+
+Si el MIDI corre a las 02:00, agrega el respaldo de BD a la misma hora. Opción recomendada: una línea separada para que un fallo de MIDI no impida el respaldo de la base.
+
+```cron
+0 2 * * * /www/wwwroot/Sistema-del--CEM--JEHOVA-RAFA/scripts/backups/linux/backup_bd_cron.sh >> /var/log/cemjr_backup_bd.log 2>&1
+```
+
+Si prefieres encadenarlo al mismo comando MIDI:
+
+```cron
+0 2 * * * /ruta/al/backup_midi.sh ; /www/wwwroot/Sistema-del--CEM--JEHOVA-RAFA/scripts/backups/linux/backup_bd_cron.sh >> /var/log/cemjr_backup_bd.log 2>&1
+```
+
+El `;` hace que la BD se respalde aunque el MIDI falle.
+
+### Verificación manual
+
+```bash
+cd /www/wwwroot/Sistema-del--CEM--JEHOVA-RAFA
+chmod +x scripts/backups/linux/backup_bd_cron.sh
+./scripts/backups/linux/backup_bd_cron.sh
+```
+
+Luego:
+
+```bash
+rclone lsf midi-crypt:midi/db --files-only | tail -n 20
+rclone check /ruta/local/de/respaldos midi-crypt:midi/db --include "cemjr_*.gz" --include "cemjr_*.sha256"
+```
+
+---
+
 ## Notas de despliegue
 
 1. Aplicar la migración `009_tasa_cambio_oficial.sql` en el VPS.
