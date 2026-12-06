@@ -852,8 +852,8 @@ class ModeloHospitalizacion extends ModelBase
             $sql = "SELECT * from hospitalizacion where id_hospitalizacion=:id_hospitalizacion";
             $this->setSQL($sql);
             $validar = $this->search(['id_hospitalizacion' => $this->getIdH()], false);
-            if ($validar == []) {
-                throw new \Exception("Fallo");
+            if (empty($validar)) {
+                throw new \Exception("La hospitalización no existe.");
             }
             $this->setSQL("SELECT id_entradaDeInsumo, cantidad
                            FROM insumodehospitalizacion
@@ -865,6 +865,10 @@ class ModeloHospitalizacion extends ModelBase
                     $value['cantidad']
                 );
             }
+
+            // Borrado lógico: la hospitalización deja de aparecer en pendientes.
+            $this->setSQL("UPDATE hospitalizacion SET estado = 'DES' WHERE id_hospitalizacion = :id");
+            $this->update_logic($this->getIdH());
 
             $this->commit();
             return ["exito"];

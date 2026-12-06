@@ -475,11 +475,9 @@ const search_paciente = async (cedula) => {
 
       btn_open_modal_paciente.classList.add("d-none");
       let nombreApellido = `${resultado.nombre} ${resultado.apellido}`;
-      parrafoExP.innerText = "";
-      parrafoExP.innerText = nombreApellido;
-      nombreApellidoInfor.innerText = "";
-      nombreApellidoInfor.innerText = nombreApellido;
-      diagnosticoInfor.innerText = "";
+      if (parrafoExP) parrafoExP.innerText = nombreApellido;
+      if (nombreApellidoInfor) nombreApellidoInfor.innerText = nombreApellido;
+      if (diagnosticoInfor) diagnosticoInfor.innerText = "";
       // recolecto el id del paciente
       document.getElementById("input-id-paciente").value =
         resultado.id_paciente;
@@ -490,14 +488,18 @@ const search_paciente = async (cedula) => {
       actualizarResumenH();
 
       if (resultado_info) {
-        diagnosticoInfor.innerText = `${resultado_info.diagnostico}`;
-        let historia = resultado_info.historiaclinica;
+        if (diagnosticoInfor) {
+          diagnosticoInfor.innerText = `${resultado_info.diagnostico}`;
+        }
+        let historia = resultado_info.historiaclinica || "";
         // trim() quita los espacios en el principio y al final
-        historiaclinica.value = historia.trim();
+        if (historiaclinica) historiaclinica.value = historia.trim();
         return;
       }
-      diagnosticoInfor.innerText = `Aun, no esta diagnosticado`;
-      historiaclinica.value = "";
+      if (diagnosticoInfor) {
+        diagnosticoInfor.innerText = `Aun, no esta diagnosticado`;
+      }
+      if (historiaclinica) historiaclinica.value = "";
       return;
     }
 
@@ -523,7 +525,11 @@ const search_paciente = async (cedula) => {
 
 // calculo del dolar en la infomación de la H
 const mostrarInf = async (indice) => {
-  let fechaInicioM = document.getElementById(`fechaInicio${indice}`).value;
+  const fechaInicioEl = document.getElementById(`fechaInicio${indice}`);
+  if (!fechaInicioEl) {
+    throw new Error("No se encontró la fecha de inicio de la hospitalización.");
+  }
+  let fechaInicioM = fechaInicioEl.value;
   let fechaInicio = new Date(fechaInicioM);
   let fechaActual = new Date();
   let diferencia = fechaActual - fechaInicio;
@@ -566,16 +572,23 @@ const mostrarInf = async (indice) => {
   total = parseFloat(total) ? parseFloat(total) : 0;
   totalME = parseFloat(totalME) ? parseFloat(totalME) : 0;
 
-  document.querySelector("#hHosM").innerText = `${horas}h ${minutos}min`;
-  document.querySelector("#cMontoHoraM").innerText = monto.toFixed(2);
-  document.querySelector("#cMoHoraMoExM").innerText = montoMoEx.toFixed(2);
-  document.querySelector("#calculoTotal").innerText = total.toFixed(2);
-  document.querySelector("#calculoTotalME").innerText = totalME.toFixed(2);
+  const hHosM = document.querySelector("#hHosM");
+  const cMontoHoraM = document.querySelector("#cMontoHoraM");
+  const cMoHoraMoExM = document.querySelector("#cMoHoraMoExM");
+  const calculoTotal = document.querySelector("#calculoTotal");
+  const calculoTotalME = document.querySelector("#calculoTotalME");
+
+  if (hHosM) hHosM.innerText = `${horas}h ${minutos}min`;
+  if (cMontoHoraM) cMontoHoraM.innerText = monto.toFixed(2);
+  if (cMoHoraMoExM) cMoHoraMoExM.innerText = montoMoEx.toFixed(2);
+  if (calculoTotal) calculoTotal.innerText = total.toFixed(2);
+  if (calculoTotalME) calculoTotalME.innerText = totalME.toFixed(2);
 
   let hMM = document.getElementById(`hME${indice}`);
   let historiaM = document.querySelector("#historiaM");
-  // trim() quita los espacios en el principio y al final
-  historiaM.innerText = hMM.value;
+  if (hMM && historiaM) {
+    historiaM.innerText = hMM.value;
+  }
   return [monto, montoMoEx, total, totalME];
 };
 
@@ -888,6 +901,15 @@ const readHosp = async () => {
       factH.addEventListener("click", async function () {
         try {
           const idHospit = this.getAttribute("data-id-hospitalizacion");
+          if (!idHospit) {
+            throw new Error("No se pudo identificar la hospitalización.");
+          }
+
+          const idHField = document.querySelector("#idH");
+          if (idHField) {
+            idHField.value = idHospit;
+          }
+
           const filaHospit = dataH.find(
             (h) => String(h.id_hospitalizacion) === String(idHospit),
           );
@@ -901,12 +923,6 @@ const readHosp = async () => {
             }
           }
 
-          let datos = await mostrarInf(idHospit);
-          document.querySelector("#idH").value = idHospit;
-          document.querySelector("#monto").value = datos[0];
-          document.querySelector("#montoME").value = datos[1];
-          document.querySelector("#total").value = datos[2];
-          document.querySelector("#totalME").value = datos[3];
           const horasBase = Number(localStorage.getItem("hora"));
           const tarifaHora = Number(localStorage.getItem("costo")) / horasBase;
           const tarifaHoraME = Number(localStorage.getItem("costoMoEx")) / horasBase;
@@ -918,8 +934,21 @@ const readHosp = async () => {
           ) {
             throw new Error("Configure tarifas horarias válidas antes de cerrar la hospitalización.");
           }
-          document.querySelector("#tarifaHora").value = tarifaHora.toFixed(6);
-          document.querySelector("#tarifaHoraME").value = tarifaHoraME.toFixed(6);
+
+          const tarifaHoraField = document.querySelector("#tarifaHora");
+          const tarifaHoraMEField = document.querySelector("#tarifaHoraME");
+          if (tarifaHoraField) tarifaHoraField.value = tarifaHora.toFixed(6);
+          if (tarifaHoraMEField) tarifaHoraMEField.value = tarifaHoraME.toFixed(6);
+
+          const datos = await mostrarInf(idHospit);
+          const montoField = document.querySelector("#monto");
+          const montoMEField = document.querySelector("#montoME");
+          const totalField = document.querySelector("#total");
+          const totalMEField = document.querySelector("#totalME");
+          if (montoField) montoField.value = datos[0];
+          if (montoMEField) montoMEField.value = datos[1];
+          if (totalField) totalField.value = datos[2];
+          if (totalMEField) totalMEField.value = datos[3];
           clearStyleVInputs();
         } catch (error) {
           alertError("Error", error.message);
@@ -945,12 +974,16 @@ const readHosp = async () => {
         dataServices = [];
         insumosEliminados = [];
         servicesEliminados = [];
-        nom_apell_paciente.innerText = `${hospit.nombre} ${hospit.apellido}`;
-        idHptE.value = hospit.id_hospitalizacion;
-
-        // Llenar campos del formulario
-        historial_editar.value = hospit.historiaclinica || "";
-        diagnostico_editar.value = hospit.diagnostico || "";
+        if (nom_apell_paciente) {
+          nom_apell_paciente.innerText = `${hospit.nombre} ${hospit.apellido}`;
+        }
+        if (idHptE) idHptE.value = hospit.id_hospitalizacion;
+        if (historial_editar) {
+          historial_editar.value = hospit.historiaclinica || "";
+        }
+        if (diagnostico_editar) {
+          diagnostico_editar.value = hospit.diagnostico || "";
+        }
 
         //activar validacion del formulario
         const parametros = {
