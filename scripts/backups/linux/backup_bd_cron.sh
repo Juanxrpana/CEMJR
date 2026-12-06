@@ -132,7 +132,7 @@ log "Verificando la copia en la nube..."
 # Solo se comparan los archivos de CEMJR; el mismo remoto también contiene
 # los respaldos MIDI y no deben contarse como diferencias.
 "$RCLONE_BIN" check "$tmpdir" "$REMOTE" \
-    --checksum --include "cemjr_*" \
+    --checksum --include "cemjr_*" --one-way \
     || fail "rclone check falló: la copia en la nube no coincide."
 
 # Retención local. La nube se deja intacta para no borrar por error.

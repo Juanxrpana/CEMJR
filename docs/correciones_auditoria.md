@@ -433,7 +433,8 @@ Luego:
 
 ```bash
 rclone lsf midi-crypt:midi/db --files-only | tail -n 20
-rclone check /ruta/local/de/respaldos midi-crypt:midi/db --include "cemjr_*.gz" --include "cemjr_*.sha256"
+rclone check /ruta/local/de/respaldos midi-crypt:midi/db \
+  --include "cemjr_*" --one-way
 ```
 
 ---
