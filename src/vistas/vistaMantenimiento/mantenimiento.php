@@ -95,24 +95,78 @@
                     </button>
                 </div>
 
-                <!-- tabla de bases de datos -->
-                <div class="table-responsive">
-                    <table class="table table-hover table-striped">
-                        <thead>
-                            <tr>
-                                <th>Nombre y Fecha</th>
-                                <th>Acción</th>
-                            </tr>
-                        </thead>
-                        <tbody id="datosTable">
-                        </tbody>
-                    </table>
+                <ul class="nav nav-tabs mb-3" id="tabsRespaldos" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active" type="button" data-origen="vps">VPS</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" type="button" data-origen="nube">Nube</button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link" type="button" data-origen="importados">Importados</button>
+                    </li>
+                </ul>
+
+                <div id="panelRespaldosVps" class="panel-respaldos">
+                    <div class="table-responsive">
+                        <table class="table table-hover table-striped">
+                            <thead>
+                                <tr>
+                                    <th>Nombre y Fecha</th>
+                                    <th>Acción</th>
+                                </tr>
+                            </thead>
+                            <tbody id="datosTableVps"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div id="panelRespaldosNube" class="panel-respaldos d-none">
+                    <div class="table-responsive">
+                        <table class="table table-hover table-striped">
+                            <thead>
+                                <tr>
+                                    <th>Nombre y Fecha</th>
+                                    <th>Acción</th>
+                                </tr>
+                            </thead>
+                            <tbody id="datosTableNube"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div id="panelRespaldosImportados" class="panel-respaldos d-none">
+                    <form id="formSubirRespaldo" enctype="multipart/form-data" class="mb-3"
+                        data-max-bytes="<?= (int)BACKUP_UPLOAD_MAX_BYTES ?>">
+                        <div class="d-flex gap-2 flex-wrap align-items-end">
+                            <div class="flex-grow-1">
+                                <label class="form-label small mb-1" for="archivoRespaldo">Archivo .zip o .sql.gz</label>
+                                <input class="form-control" type="file" name="archivo" id="archivoRespaldo"
+                                    accept=".zip,.gz" required>
+                            </div>
+                            <button type="submit" class="btn btn-modals">Subir respaldo</button>
+                        </div>
+                        <small class="text-muted">Máximo <?= (int)round(BACKUP_UPLOAD_MAX_BYTES / 1024 / 1024) ?> MB.
+                            Para restauración completa suba el ZIP o los dos archivos .sql.gz.</small>
+                    </form>
+
+                    <div class="table-responsive">
+                        <table class="table table-hover table-striped">
+                            <thead>
+                                <tr>
+                                    <th>Nombre y Fecha</th>
+                                    <th>Acción</th>
+                                </tr>
+                            </thead>
+                            <tbody id="datosTableImportados"></tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
 
             <div class="modal-footer">
                 <button type="button" class="btn btn-modals-cancelar me-2" data-bs-dismiss="modal">Cancelar</button>
-                <button type="submit" class="btn btn-modals btnrestablecer" id="btnRestaurar">Restaurar el más reciente</button>
+                <button type="submit" class="btn btn-modals btnrestablecer" id="btnRestaurar">Restaurar el más reciente del VPS</button>
             </div>
         </div>
     </div>

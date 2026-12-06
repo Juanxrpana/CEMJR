@@ -439,6 +439,41 @@ rclone check /ruta/local/de/respaldos midi-crypt:midi/db \
 
 ---
 
+## Mantenimiento — gestor de respaldos por origen
+
+El módulo de Mantenimiento ahora separa los respaldos en tres orígenes:
+
+| Origen | Dónde está | Acciones |
+|---|---|---|
+| **VPS** | `BACKUP_DIR` (`database/r`) | Restaurar ZIP o set `.sql.gz` |
+| **Nube** | `midi-crypt:midi/db` vía rclone | Restaurar directo (descarga temporal y verifica SHA-256) |
+| **Importados** | `BACKUP_DIR/importados` | Subir desde el PC y restaurar |
+
+### Reglas
+
+- Solo un **Superadmin** puede listar, subir o restaurar. Se valida en servidor con `ModeloRoles::esSuperadmin()` y la contraseña de mantenimiento.
+- La nube no se expone por URL: el servidor lista con `rclone lsjson` y descarga con `rclone copyto`.
+- Se aceptan `.zip` y `.sql.gz`; los `.sql.gz` se verifican con su `.sha256` antes de descomprimir.
+- Tamaño máximo de importación: **256 MB** (`BACKUP_UPLOAD_MAX_MB` en `.env`).
+- En PHP debe existir al menos:
+
+```ini
+upload_max_filesize = 256M
+post_max_size = 260M
+max_execution_time = 300
+```
+
+### Pruebas locales
+
+```text
+tests/mantenimiento_listado_test.php        4/4
+tests/mantenimiento_restore_sqlgz_test.php  3/3
+```
+
+La segunda prueba restaura un `.sql.gz` real en `bd_restore_test`, verifica datos y elimina la base temporal.
+
+---
+
 ## Notas de despliegue
 
 1. Aplicar la migración `009_tasa_cambio_oficial.sql` en el VPS.

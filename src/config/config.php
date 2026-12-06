@@ -30,6 +30,11 @@ if (empty($backupDirConfig)) {
 }
 define('BACKUP_DIR_COS', rtrim($backupDirConfig, '\\/'));
 
+// Tamaño máximo para un respaldo importado desde el navegador.
+// Se puede ajustar con BACKUP_UPLOAD_MAX_MB en el .env.
+$backupUploadMb = (int)($_ENV['BACKUP_UPLOAD_MAX_MB'] ?? 256);
+define('BACKUP_UPLOAD_MAX_BYTES', max(1, $backupUploadMb) * 1024 * 1024);
+
 // Tasa de impuesto aplicada a los insumos que tienen IVA activo (insumo.iva = 1).
 // Fuente unica de verdad: la usan el calculo del front (meta tag), el del modelo
 // y el comprobante, para que nunca se desincronicen.
