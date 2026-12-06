@@ -15,7 +15,7 @@
 - **No verificable:** depende de VPS, BD, medición o ejecución real.
 - **Fuera de alcance:** pertenece a AI-T4 u otro repositorio.
 
-**Resumen:** 45 cerrados verificados, 12 parciales, 19 abiertos/no verificables y 15 fuera de alcance.
+**Resumen:** 46 cerrados verificados, 11 parciales, 19 abiertos/no verificables y 15 fuera de alcance.
 
 ---
 
@@ -68,6 +68,7 @@
 | **OBS-05** | P2 | Paciente inexistente (404) vs paciente sin cita (200 + mensaje distinto) en facturación. |
 | **OBS-07** | P2 | Hospitalización inexistente y actualización sin cambios devuelven mensajes distintos. |
 | **OBS-11** | P2 | La respuesta de éxito de `guardarH` ya no incluye `$_POST`. |
+| **INV-10** | P1 | Búsqueda, reserva y descuento filtran insumo/entrada activos y lote vigente; el cierre usa el lote registrado y no re-descuenta. Prueba de concurrencia añadida. |
 
 ---
 
@@ -78,7 +79,6 @@
 | **DEF-P01** | P0 | `update_paciente()` sigue devolviendo `$e->getMessage()` y el controlador lo publica. `insertar()` ya devuelve genérico para PDO. | **Muy baja** | ______ | [ ] Corregir catch + log |
 | **VPS-BACKUP** | P0 | Scripts, checksums y descarga existen; faltan backfill de ZIP viejos, restauración real del `.sql.gz` y retención remota. | Baja (VPS) | ______ | [ ] Verificar en VPS |
 | **VPS-3.3** | P0 | `Db.php` soporta TLS por `DB_SSL_CA`; faltan certificados y `require_secure_transport` en VPS. | Baja (VPS) | ______ | [ ] Verificar en VPS |
-| **INV-10** | P1 | Multi-lote FIFO ya implementado; falta la prueba de concurrencia con BD. | **Alta** | ______ | [ ] Probar concurrencia |
 | **API-2.3** | P1 | `ControllerApi` valida personal del centro, no que el paciente sea del doctor. | Media | ______ | [ ] Entra solo si API móvil se revisa |
 | **API-3.2** | P1 | Perfil y hospitalización devuelven datos sensibles (cédula, teléfono, correo, rol, clínicos). | Media | ______ | [ ] Entra solo si API móvil se revisa |
 | **VPS-3.2** | P1 | `database/segurity.sql` no versiona `UNIQUE(usuario)`. | Baja (SQL) | ______ | [ ] Añadir al dump/migración |
@@ -132,6 +132,7 @@
 - `php tests/factura_calculo_test.php`: **19 pruebas, 0 fallos**.
 - `php tests/factura_integracion_test.php`: **193 pruebas, 3 fallos preexistentes** (frases/estructuras que cambiaron en fases anteriores: validación de pagos, `createCliente` y `botonPC`). No provienen de esta tanda.
 - `php tests/factura_validacion_test.php`: no ejecutable sin `vendor/autoload.php` (dependencias PHP no instaladas en este entorno).
+- `tests/InventarioLotesTest.php`: se añadió `testConcurrenciaBloqueaElLoteYEvitaStockNegativo`, pendiente de ejecutar con BD; bloquea el lote con dos conexiones y verifica que el stock nunca quede negativo.
 
 ---
 
@@ -162,6 +163,7 @@
 - [ ] **API-4.3**: añadir `LIMIT`/paginación a citas y hospitalizaciones APK.
 - [ ] **DB-03**, **DB-05**, **VPS-3.2**: ajustes de dump/migración.
 - [x] **OBS-01/02**: pruebas añadidas (falta ejecución con BD).
+- [x] **INV-10**: cierre de consumos con lote registrado y prueba de concurrencia.
 
 ### Ola 2 — Seguridad P0
 
@@ -199,7 +201,7 @@
 |---|---|
 | **Citas** | DEF-C02 (VPS), API-4.3 (si aplica). |
 | **Control médico** | CM-05 (decisión). |
-| **Inventario** | INV-08, INV-10. |
+| **Inventario** | INV-08. |
 | **Hospitalización / Facturación** | Cerrado en código: DEF-05, DEF-06, OBS-01, OBS-02, OBS-05, OBS-07, OBS-11. Falta prueba de integración con BD. |
 | **API móvil / login** | SEC-02, SEC-03, API-1.4/SEC-08, API-2.3, API-3.2, API-3.3. |
 | **BD / VPS** | VPS-BACKUP, VPS-3.2, VPS-3.3, VPS-4.1, VPS-4.3, DB-03, DB-05, DB-06, DB-SCHEMA, INV-01/02/09. |

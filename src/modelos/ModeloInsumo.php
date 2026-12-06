@@ -159,7 +159,14 @@ class ModeloInsumo extends ModelBase
 	public function actualizar_cantidad_insumo()
 	{
 		try {
-			$sql = " SELECT ei.id_insumo, ei.fechaDeVencimiento, SUM(ei.cantidad_disponible) AS cantidad, e.numero_de_lote FROM entrada_insumo ei INNER JOIN entrada e on e.id_entrada = ei.id_entrada WHERE ei.id_insumo =:id_insumo AND ei.fechaDeVencimiento > CURRENT_DATE AND e.estado = 'ACT' ";
+			$sql = " SELECT ei.id_insumo, ei.fechaDeVencimiento, SUM(ei.cantidad_disponible) AS cantidad, e.numero_de_lote
+                     FROM entrada_insumo ei
+                     INNER JOIN entrada e ON e.id_entrada = ei.id_entrada
+                     INNER JOIN insumo i ON i.id_insumo = ei.id_insumo
+                     WHERE ei.id_insumo = :id_insumo
+                       AND i.estado = 'ACT'
+                       AND ei.fechaDeVencimiento > CURRENT_DATE
+                       AND e.estado = 'ACT' ";
 			$this->setSQL($sql);
 			$consulta = $this->search(['id_insumo' => $this->getIdInsumo()], true);
 			return ($consulta) ? $consulta : false;

@@ -484,6 +484,26 @@ comprobar(strpos($hospModelo, 'La hospitalización no existe.') !== false, 'la e
 comprobar(strpos($hospCtrl, "'data' => \$_POST") === false, 'guardarH no devuelve el POST');
 comprobar(strpos($hospCtrl, 'No se detectaron cambios.') !== false, 'el controlador responde sin cambios');
 
+echo "\n=== INV-10: elegibilidad y concurrencia ===\n";
+$facHospModelo = file_get_contents("$raiz/src/modelos/ModeloFacturaHospitalizacion.php");
+$invTest = file_get_contents("$raiz/tests/InventarioLotesTest.php");
+comprobar(
+    strpos($facHospModelo, 'INNER JOIN entrada_insumo inv ON inv.id_entradaDeInsumo = ih.id_entradaDeInsumo') !== false,
+    'el cierre usa el lote registrado en la hospitalizacion'
+);
+comprobar(
+    strpos($facHospModelo, 'SET cantidad_disponible = cantidad_disponible -') === false,
+    'el cierre no vuelve a descontar el stock ya consumido'
+);
+comprobar(
+    strpos($facHospModelo, 'ih.id_insumo') === false,
+    'el cierre no consulta una columna inexistente'
+);
+comprobar(
+    strpos($invTest, 'testConcurrenciaBloqueaElLoteYEvitaStockNegativo') !== false,
+    'existe prueba de concurrencia con dos conexiones'
+);
+
 echo "\n=== Paciente sin cita en facturacion ===\n";
 comprobar(strpos($ctrl, 'facturaResponderError(404') !== false, 'paciente inexistente responde 404');
 $facturaJs = file_get_contents("$raiz/src/assets/js/factura.js");

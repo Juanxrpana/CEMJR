@@ -129,6 +129,92 @@ class InventarioLotesTest extends TestCase
         $this->assertSame(10, (int)$resumen[0]['disponible']);
     }
 
+    public function testConcurrenciaBloqueaElLoteYEvitaStockNegativo(): void
+    {
+        $stmt = $this->db->prepare(
+            'SELECT id_entradaDeInsumo, cantidad_disponible
+             FROM bd.entrada_insumo
+             WHERE id_insumo = :id_insumo
+             ORDER BY id_entradaDeInsumo ASC
+             LIMIT 1'
+        );
+        $stmt->execute(['id_insumo' => $this->idInsumo]);
+        $lote = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        $this->assertNotEmpty($lote, 'Debe existir un lote para la prueba de concurrencia.');
+        $idLote = (int)$lote['id_entradaDeInsumo'];
+        $inicial = (int)$lote['cantidad_disponible'];
+        $this->assertGreaterThanOrEqual(4, $inicial);
+
+        $otra = (new Db())->connectionSistema();
+        $this->assertNotSame($this->db, $otra, 'La prueba necesita dos conexiones distintas.');
+
+        try {
+            // Sesión A bloquea el lote.
+            $this->db->beginTransaction();
+            $lockA = $this->db->prepare(
+                'SELECT cantidad_disponible FROM bd.entrada_insumo
+                 WHERE id_entradaDeInsumo = :id FOR UPDATE'
+            );
+            $lockA->execute(['id' => $idLote]);
+
+            // Sesión B debe esperar el bloqueo y expirar: confirma el FOR UPDATE.
+            $otra->exec('SET SESSION innodb_lock_wait_timeout = 1');
+            $bloqueada = false;
+            try {
+                $otra->beginTransaction();
+                $lockB = $otra->prepare(
+                    'SELECT cantidad_disponible FROM bd.entrada_insumo
+                     WHERE id_entradaDeInsumo = :id FOR UPDATE'
+                );
+                $lockB->execute(['id' => $idLote]);
+            } catch (PDOException $e) {
+                $bloqueada = true;
+            } finally {
+                if ($otra->inTransaction()) {
+                    $otra->rollBack();
+                }
+            }
+
+            $this->assertTrue(
+                $bloqueada,
+                'La segunda sesión debe quedar bloqueada mientras la primera retiene el lote.'
+            );
+
+            // A descuenta 4 y confirma.
+            $descuentoA = $this->db->prepare(
+                'UPDATE bd.entrada_insumo
+                 SET cantidad_disponible = cantidad_disponible - 4
+                 WHERE id_entradaDeInsumo = :id AND cantidad_disponible >= 4'
+            );
+            $descuentoA->execute(['id' => $idLote]);
+            $this->assertSame(1, $descuentoA->rowCount(), 'El primer descuento debe aplicarse.');
+            $this->db->commit();
+
+            // B intenta descontar otra vez: la guardia impide el stock negativo.
+            $descuentoB = $otra->prepare(
+                'UPDATE bd.entrada_insumo
+                 SET cantidad_disponible = cantidad_disponible - 4
+                 WHERE id_entradaDeInsumo = :id AND cantidad_disponible >= 4'
+            );
+            $descuentoB->execute(['id' => $idLote]);
+            $this->assertSame(0, $descuentoB->rowCount(), 'El segundo descuento no debe aplicarse.');
+
+            $stmt = $this->db->prepare(
+                'SELECT cantidad_disponible FROM bd.entrada_insumo WHERE id_entradaDeInsumo = :id'
+            );
+            $stmt->execute(['id' => $idLote]);
+            $final = (int)$stmt->fetchColumn();
+
+            $this->assertSame($inicial - 4, $final);
+            $this->assertGreaterThanOrEqual(0, $final, 'El stock nunca debe quedar negativo.');
+        } finally {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+        }
+    }
+
     public function testCantidadNegativaEsRechazada(): void
     {
         $modeloInsumo = new ModeloInsumo();

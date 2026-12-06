@@ -14,7 +14,7 @@ class ModeloFacturaHospitalizacion extends ModelBase
 		parent::__construct($dbSystem);
 	}
 
-	//valida el stock y registra el consumo de insumos de la hospitalización.
+	//verifica los lotes registrados al cerrar; el stock ya se descontó al agregar cada insumo.
 	public function registrarConsumo($idUsuario = null)
 	{
 		$transaccionActiva = false;
@@ -44,60 +44,35 @@ class ModeloFacturaHospitalizacion extends ModelBase
 				throw new \DomainException("La hospitalización ya fue cerrada o facturada.");
 			}
 
-			$this->setSQL("SELECT ih.id_insumo, ih.id_entradaDeInsumo, ih.cantidad
+			// El stock ya se descontó al agregar cada insumo a la hospitalización.
+			// Al cerrar solo se verifican los lotes registrados: volver a
+			// descontar aquí duplicaba la salida y podía tocar lotes vencidos.
+			$this->setSQL("SELECT ih.id_entradaDeInsumo, ih.cantidad,
+                                  inv.id_insumo, inv.fechaDeVencimiento,
+                                  e.estado AS estado_entrada, i.estado AS estado_insumo
                             FROM insumodehospitalizacion ih
                             INNER JOIN hospitalizacion h ON h.id_hospitalizacion = ih.id_hospitalizacion
+                            INNER JOIN entrada_insumo inv ON inv.id_entradaDeInsumo = ih.id_entradaDeInsumo
+                            INNER JOIN entrada e ON e.id_entrada = inv.id_entrada
+                            INNER JOIN insumo i ON i.id_insumo = inv.id_insumo
                             WHERE h.id_hospitalizacion = :idH AND h.estado = 'Pendiente'
                             FOR UPDATE");
 
 			$consumos = $this->search(['idH' => $this->getIdH()]);
 
 			foreach ($consumos as $consumo) {
-				$idInsumo = (int)$consumo['id_insumo'];
 				$cantidad = (int)$consumo['cantidad'];
 
 				if ($cantidad <= 0) {
 					throw new \DomainException("Cantidad de insumo inválida en la hospitalización.");
 				}
 
-				// Bloquea los lotes del insumo y comprueba que alcancen.
-				$this->setSQL("SELECT ei.id_entradaDeInsumo, ei.cantidad_disponible
-                                FROM entrada_insumo ei
-                                INNER JOIN entrada e ON e.id_entrada = ei.id_entrada
-                                WHERE ei.id_insumo = :id_insumo AND ei.cantidad_disponible > 0
-                                ORDER BY e.fechaDeIngreso ASC
-                                FOR UPDATE");
-
-				$lotes = $this->search(['id_insumo' => $idInsumo]);
-
-				$disponible = 0;
-				foreach ($lotes as $lote) {
-					$disponible += (int)$lote['cantidad_disponible'];
-				}
-
-				if ($disponible < $cantidad) {
-					throw new \DomainException(
-						"El insumo #$idInsumo no tiene stock suficiente. Disponible: $disponible, requerido: $cantidad."
-					);
-				}
-
-				// Descuento FIFO sobre los lotes ya bloqueados.
-				$restante = $cantidad;
-				foreach ($lotes as $lote) {
-					if ($restante <= 0) {
-						break;
-					}
-					$usar = min((int)$lote['cantidad_disponible'], $restante);
-
-					$this->setSQL("UPDATE entrada_insumo
-                                    SET cantidad_disponible = cantidad_disponible - :c
-                                    WHERE id_entradaDeInsumo = :id AND cantidad_disponible >= :c2");
-					$this->update([
-						'c' => $usar,
-						'c2' => $usar
-					], $lote['id_entradaDeInsumo']);
-
-					$restante -= $usar;
+				// Si el lote quedó inactivo o vencido después del consumo, se
+				// registra para revisión, pero no se bloquea el cierre.
+				if (($consumo['estado_entrada'] ?? '') !== 'ACT' || ($consumo['estado_insumo'] ?? '') !== 'ACT') {
+					error_log("Consumo de hospitalizacion {$this->getIdH()} con lote {$consumo['id_entradaDeInsumo']} de entrada/insumo inactivo.");
+				} elseif (strtotime((string)$consumo['fechaDeVencimiento']) <= strtotime(date('Y-m-d'))) {
+					error_log("Consumo de hospitalizacion {$this->getIdH()} con lote {$consumo['id_entradaDeInsumo']} vencido.");
 				}
 			}
 
