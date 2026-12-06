@@ -1766,7 +1766,8 @@ if (formEnviarFactura) {
       try {
         await envioFSaveControl();
         formEnviarFactura.reset();
-        window.location.href = "/Factura/factura/h" + idH;
+        window.location.href =
+          "/Factura/facturarHospitalizacion/" + idH;
       } catch (error) {
         alertError("Error", error.message || String(error));
       }
