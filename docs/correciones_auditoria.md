@@ -120,7 +120,7 @@ La prueba verifica:
 
 ## Citas P0 — DEF-C01, DEF-C04 y DEF-C02
 
-**Estado:** Cerrado en local; falta aplicar migraciones y repetir la prueba en VPS.
+**Estado:** cerrado en código y aplicado en local. En el VPS falta confirmar el índice `uq_cita_slot_activo` de la migración 011.
 
 ### DEF-C01 — Borrado de citas
 
@@ -565,7 +565,7 @@ La segunda prueba restaura un `.sql.gz` real en `bd_restore_test`, verifica dato
 
 ## Esquema reproducible — VPS-3.2, DB-03, DB-06 y DB-SCHEMA
 
-**Estado:** cerrado en local; falta aplicar las migraciones en el VPS.
+**Estado: cerrado en local y aplicado en el VPS (2026-12-06).** El VPS confirmó `UNIQUE(usuario)`, vistas `SQL SECURITY INVOKER`, las 4 columnas `DECIMAL(12,2)` y `schema_migrations` con 14 filas.
 
 ### Migraciones nuevas
 

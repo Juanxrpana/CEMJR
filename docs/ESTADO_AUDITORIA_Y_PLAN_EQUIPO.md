@@ -2,10 +2,10 @@
 
 **Proyecto:** CEMJR — Centro de Especialidades Médicas Jehová Rafa  
 **Fecha de revisión:** 2026-12-06  
-**Rama/base revisada:** `trayect-4`, commit `f973bf13`  
+**Rama/base revisada:** `trayect-4`, commit `0f61f84c` (2026-12-06)  
 **Documento fuente:** `docs/CORRECCIONES_PENDIENTES_AUDITORIA.md`  
 **Alcance:** 91 ítems de la lista, excluyendo AI-T4/H-* y `API-1.2` (app móvil, otro repo).  
-**Método:** revisión estática del código, migraciones, dump SQL, scripts y pruebas. **No se ejecutó la app, la BD ni el VPS.** Los ítems de VPS/runtime quedan como “verificar” o “no verificable”.
+**Método:** revisión estática del código, migraciones, dump SQL, scripts y pruebas. **El VPS se verificó el 2026-12-06** (migraciones 012–015, TLS, backups y restauraciones).
 
 ## Cómo leer este documento
 
@@ -15,7 +15,7 @@
 - **No verificable:** depende de VPS, BD, medición o ejecución real.
 - **Fuera de alcance:** pertenece a AI-T4 u otro repositorio.
 
-**Resumen:** 46 cerrados verificados, 11 parciales, 19 abiertos/no verificables y 15 fuera de alcance.
+**Resumen (2026-12-06):** 56 cerrados con evidencia, 35 abiertos/parciales/pendientes de verificación. El conteo vigente es el de `CORRECCIONES_PENDIENTES_AUDITORIA.md`.
 
 ---
 
@@ -69,6 +69,16 @@
 | **OBS-07** | P2 | Hospitalización inexistente y actualización sin cambios devuelven mensajes distintos. |
 | **OBS-11** | P2 | La respuesta de éxito de `guardarH` ya no incluye `$_POST`. |
 | **INV-10** | P1 | Búsqueda, reserva y descuento filtran insumo/entrada activos y lote vigente; el cierre usa el lote registrado y no re-descuenta. Prueba de concurrencia añadida. |
+| **VPS-BACKUP** | P0 | Cron 02:01, `.sql.gz` + SHA-256, `rclone copy --checksum`/`check` OK, descarga y restauraciones VPS/nube/importados probadas. Retención local 30 días y remota indefinida por decisión. |
+| **VPS-3.2** | P1 | `UNIQUE(usuario)` en migración 012 y `segurity.sql`; VPS confirmó `SHOW INDEX` (`Non_unique=0`). |
+| **VPS-3.3** | P0 | TLS en MariaDB (`have_ssl=YES`, `TLS_AES_256_GCM_SHA384`), `require_secure_transport=ON`, `REQUIRE SSL`, `mysql --ssl=0` rechazado; CLI de mantenimiento ajustado y exportación/restauración probadas. |
+| **VPS-4.1** | P2 | Log `/www/server/data/vps-b2456737.err` con `logrotate` daily/14/`copytruncate`; rotación real verificada. |
+| **VPS-4.3** | P1 | Riesgo aceptado: aaPanel free y Cloudzy no ofrecen alertas; queda monitoreo visual. |
+| **DB-03** | P2 | 8 vistas con `SQL SECURITY INVOKER` en local, `bd.sql` y VPS. |
+| **DB-06** | P2 | 4 columnas de hospitalización en `DECIMAL(12,2)` en local, `bd.sql` y VPS. |
+| **DB-SCHEMA** | P2 | `schema_migrations` con 002–015; VPS confirmó 14 filas. |
+| **INV-01/02/09** | P2 | Vistas de inventario con `INVOKER` en local, `bd.sql` y VPS; pruebas 24/24 y 49/49. |
+| **INV-08** | P2 | `id_insumo_e` incluido en `setHashKeys()` de `ControllerInsumos`. |
 
 ---
 
@@ -77,15 +87,9 @@
 | ID | P | Qué falta realmente | Intrusividad | Responsable | Decisión |
 |---|---|---|---|---|---|
 | **DEF-P01** | P0 | `update_paciente()` sigue devolviendo `$e->getMessage()` y el controlador lo publica. `insertar()` ya devuelve genérico para PDO. | **Muy baja** | ______ | [ ] Corregir catch + log |
-| **VPS-BACKUP** | P0 | Scripts, checksums y descarga existen; faltan backfill de ZIP viejos, restauración real del `.sql.gz` y retención remota. | Baja (VPS) | ______ | [ ] Verificar en VPS |
-| **VPS-3.3** | P0 | `Db.php` soporta TLS por `DB_SSL_CA`; faltan certificados y `require_secure_transport` en VPS. | Baja (VPS) | ______ | [ ] Verificar en VPS |
 | **API-2.3** | P1 | `ControllerApi` valida personal del centro, no que el paciente sea del doctor. | Media | ______ | [ ] Entra solo si API móvil se revisa |
 | **API-3.2** | P1 | Perfil y hospitalización devuelven datos sensibles (cédula, teléfono, correo, rol, clínicos). | Media | ______ | [ ] Entra solo si API móvil se revisa |
-| **VPS-3.2** | P1 | `database/segurity.sql` no versiona `UNIQUE(usuario)`. | Baja (SQL) | ______ | [ ] Añadir al dump/migración |
 | **API-3.3** | P2 | 401 sin cifrar, listas crudas y contratos mixtos. | Media/alta | ______ | [ ] Obviar o alinear si la app lo exige |
-| **VPS-4.1** | P2 | Falta runbook de error log/rotación/monitoreo. | Baja (docs) | ______ | [ ] Documentar |
-| **DB-SCHEMA** | P2 | Sin `schema_migrations` ni versión única del esquema. | Media | ______ | [ ] Registrar migraciones |
-| **INV-01/02/09** | P2 | El dump ya tiene las vistas; falta confirmar paridad local/VPS y stock 0/papelera. | Baja (VPS) | ______ | [ ] Verificar en VPS |
 | **SEC-11** | P3 | CSP existe con `unsafe-inline`; HSTS no aparece. | Media | ______ | [ ] Obviar o ajustar CSP |
 
 ---
@@ -99,13 +103,9 @@
 | **API-1.4/SEC-08** | P0 | Rate limit por IP, `X-Forwarded-For`, contador no atómico y sin bloqueo por cuenta. | Media | ______ | [ ] Entra en esta entrega / deuda P0 |
 | **CM-05** | P1 | Patologías por fecha, no por `id_control`. | **Alta** | ______ | [ ] Aceptar legacy / corregir con migración |
 | **API-4.3** | P1 | `mostrarTodasCitasHoy()` y `mostrarHospitalizacionesApk()` sin `LIMIT`. | Baja | ______ | [ ] Añadir paginación |
-| **VPS-4.3** | P1 | Alertas CPU/memoria. | VPS | ______ | [ ] Verificar o skip |
-| **INV-08** | P2 | `id_insumo_e` no está en `setHashKeys` de `ControllerEntrada`. | **Muy baja** | ______ | [ ] Añadir hash |
 | **API-4.1** | P2 | TTFB sin nueva medición. | VPS | ______ | [ ] Medir o skip |
 | **API-FECHA** | P2 | `inicio=hoy` y rangos sin reejecutar. | Baja | ______ | [ ] Probar |
-| **DB-03** | P2 | Vistas con `DEFINER=root` en dump. | Baja (SQL) | ______ | [ ] Ajustar definer/security |
 | **DB-05** | P2 | Rutinas legacy en BD/dump. | Baja (SQL) | ______ | [ ] Eliminar/deprecar |
-| **DB-06** | P2 | `hospitalizacion` sigue con `FLOAT`. | Media (SQL) | ______ | [ ] Migrar a DECIMAL |
 | **SEC-06** | P3 | Claves TestLink/Selenium versionadas. | **Muy baja** | ______ | [ ] Sacar/rotar |
 | **SEC-07** | P3 | Rutas/auxiliares expuestas; `ControllerInicio` entra sin guarda de módulo. | Media | ______ | [ ] Añadir guardas |
 | **SEC-10** | P3 | `listaNegraAjax` no aplica guarda de rol. | **Muy baja** | ______ | [ ] Añadir guarda |
@@ -141,8 +141,8 @@
 - **DEF-P01 figura como cerrado, pero no lo está del todo:** `update_paciente()` sigue exponiendo `getMessage()`. Es el falso cierre más importante.
 - **RUTAS-WARN figura abierto**, pero el router ya está casi corregido; solo falta prueba de log.
 - **DEF-06**: cerrado; las rutinas legacy se eliminaron en la BD en una ejecución aparte y el runtime ya filtra vencidos/inactivos.
-- **INV-01/02/09**: el dump ya tiene las vistas, pero no hay evidencia de paridad con VPS/local.
-- **VPS-3.2** figura como “verificar”, pero el dump no tiene `UNIQUE(usuario)`.
+- **INV-01/02/09 e INV-08**: cerrados el 2026-12-06 (vistas en local/dump/VPS y `id_insumo_e` con hash).
+- **VPS-3.2**: cerrado; el dump ya incluye `UNIQUE(usuario)` y el VPS lo confirmó.
 - **DB-05** figura como “verificar”, pero las rutinas legacy siguen presentes en el dump.
 - **API-3.3** no está cerrado: los 401 siguen sin cifrar y hay listas crudas.
 
@@ -154,14 +154,15 @@
 
 - [ ] **DEF-P01**: cambiar el catch de `update_paciente()` a mensaje genérico + `error_log`.
 - [ ] **SEC-03**: revalidar `usuario.estado` y rol actual en cada petición JWT.
-- [ ] **INV-08**: añadir `id_insumo_e` a `setHashKeys` en `ControllerEntrada`.
+- [x] **INV-08**: añadir `id_insumo_e` a `setHashKeys` en `ControllerInsumos`.
 - [x] **OBS-11**: dejar de devolver `$_POST` en `guardarH`.
 - [x] **OBS-05** y **OBS-07**: mensajes funcionales distintos.
 - [ ] **SEC-10**: guarda de rol en `listaNegraAjax`.
 - [ ] **SEC-06**: sacar/rotar claves de TestLink/Selenium.
 - [ ] **FACTURA-TEC**: corregir lectura duplicada del CSRF y especificar columnas del `INSERT`.
 - [ ] **API-4.3**: añadir `LIMIT`/paginación a citas y hospitalizaciones APK.
-- [ ] **DB-03**, **DB-05**, **VPS-3.2**: ajustes de dump/migración.
+- [x] **DB-03** y **VPS-3.2**: vistas `INVOKER` y `UNIQUE(usuario)` aplicados en dump y VPS.
+- [ ] **DB-05**: decidir si se eliminan o documentan las rutinas legacy del dump.
 - [x] **OBS-01/02**: pruebas añadidas (falta ejecución con BD).
 - [x] **INV-10**: cierre de consumos con lote registrado y prueba de concurrencia.
 
@@ -182,8 +183,13 @@
 
 - [ ] **VPS-BACKUP**: backfill, restauración real y retención remota.
 - [ ] **VPS-3.3**: TLS y `require_secure_transport`.
-- [ ] **VPS-4.3**, **VPS-4.1**, **API-4.1**, **API-FECHA**, **INV-01/02/09**: verificar/medir en VPS.
-- [ ] **DB-06**, **DB-SCHEMA**: DECIMAL y registro de migraciones.
+- [x] **VPS-BACKUP**: cron, checksums, nube, descarga y restauraciones probadas; retención definida.
+- [x] **VPS-3.3**: TLS, `require_secure_transport=ON` y `REQUIRE SSL`; exportación/restauración probadas.
+- [x] **VPS-4.1**: rotación del log de MariaDB con `logrotate`.
+- [x] **VPS-4.3**: riesgo aceptado (sin alertas del proveedor).
+- [ ] **API-4.1**, **API-FECHA**: verificar/medir en VPS.
+- [x] **DB-06**, **DB-SCHEMA**: DECIMAL aplicado y `schema_migrations` con 14 filas.
+- [x] **INV-01/02/09**: vistas `INVOKER` en local, dump y VPS.
 
 ### Ola 5 — Obviar / aceptar para esta entrega
 
@@ -201,10 +207,10 @@
 |---|---|
 | **Citas** | DEF-C02 (VPS), API-4.3 (si aplica). |
 | **Control médico** | CM-05 (decisión). |
-| **Inventario** | INV-08. |
+| **Inventario** | Cerrado en código: INV-01/02/09, INV-03, INV-04, INV-05, INV-07, INV-08, INV-10, INV-11. |
 | **Hospitalización / Facturación** | Cerrado en código: DEF-05, DEF-06, OBS-01, OBS-02, OBS-05, OBS-07, OBS-11. Falta prueba de integración con BD. |
 | **API móvil / login** | SEC-02, SEC-03, API-1.4/SEC-08, API-2.3, API-3.2, API-3.3. |
-| **BD / VPS** | VPS-BACKUP, VPS-3.2, VPS-3.3, VPS-4.1, VPS-4.3, DB-03, DB-05, DB-06, DB-SCHEMA, INV-01/02/09. |
+| **BD / VPS** | Cerrado: VPS-BACKUP, VPS-3.2, VPS-3.3, VPS-4.1, DB-03, DB-06, DB-SCHEMA, INV-01/02/09. Abierto: DB-05, VPS-4.3 (riesgo aceptado). |
 | **Seguridad / router / repo** | SEC-06, SEC-07, SEC-10, SEC-11, SEC-12, SEC-13, SEC-14, RUTAS-WARN, FACTURA-TEC. |
 
 ---
