@@ -1,0 +1,228 @@
+# Estado de auditoría y plan de cierre
+
+**Proyecto:** CEMJR — Centro de Especialidades Médicas Jehová Rafa  
+**Fecha de revisión:** 2026-12-06  
+**Rama/base revisada:** `trayect-4`, commit `f973bf13`  
+**Documento fuente:** `docs/CORRECCIONES_PENDIENTES_AUDITORIA.md`  
+**Alcance:** 92 ítems de la lista, excluyendo AI-T4/H-* y `API-1.2` (app móvil, otro repo).  
+**Método:** revisión estática del código, migraciones, dump SQL, scripts y pruebas. **No se ejecutó la app, la BD ni el VPS.** Los ítems de VPS/runtime quedan como “verificar” o “no verificable”.
+
+## Cómo leer este documento
+
+- **Cerrado verificado:** el código actual ya implementa la corrección. Algunos requieren prueba final en VPS/BD.
+- **Parcial:** hay una parte hecha, pero falta código, prueba o limpieza de datos.
+- **Abierto:** no se encontró la corrección en el código actual.
+- **No verificable:** depende de VPS, BD, medición o ejecución real.
+- **Fuera de alcance:** pertenece a AI-T4 u otro repositorio.
+
+**Resumen:** 38 cerrados verificados, 18 parciales, 21 abiertos/no verificables y 15 fuera de alcance.
+
+---
+
+## 1. Cerrados que sí se verificaron
+
+| ID | P | Evidencia breve |
+|---|---|---|
+| **SEC-01** | P0 | Tasa oficial persistida en `tasa_cambio`; `ModeloFactura` usa la tasa del servidor; migración 009. |
+| **SEC-04** | P0 | `usuariosValidarAsignacionRol()` impide que un Administrador asigne Superadmin; bitácora guarda rol anterior/nuevo. |
+| **SEC-05** | P0 | `Rutas::invalidarSesionWeb()` destruye sesión con `exit`; `hash_equals`; `datosSesionWeb()` filtra `ACT`. |
+| **DEF-C01** | P0 | `eliminarCitaPrivada()` solo elimina Pendientes; segundo borrado 409; UI oculta el botón en Realizadas. |
+| **DEF-C04** | P0 | `cita.reservado_por`; solo el dueño y el mismo paciente confirman la reserva. |
+| **DEF-C02** | P0 | Migración 011 crea `uq_cita_slot_activo`; manejo local de 1062. **Falta aplicar/probar en VPS.** |
+| **VPS-1.4** | P0 | Riesgo aceptado: se mantienen los grants actuales de `cemjr_app`; `root` queda para restauración. |
+| **DEF-C05** | P1 | `mostrarDoctoresCita`, `mostrarHorario` y `eliminarCita` validan hash/segmento/body y responden 409 JSON. |
+| **DEF-C06** | P1 | `mostrarCitaR()` usa `cita.doctor` directo y filtra paciente `ACT`; sin `personal_has_serviciomedico`. |
+| **DEF-C10** | P1 | Errores de las rutas APK con mensaje genérico y detalle solo en `error_log`. |
+| **DEF-C07** | P1 | `calcularHoraSalidaSegura()` rechaza salida <= entrada en lugar de normalizar a +1 h. |
+| **DEF-C08** | P1 | Restablecer cita solo desde `DES` y la deja en `Pendiente`. |
+| **DEF-C03** | P1 | `citas.js` lee `data?.data?.id_cita ?? data?.id_cita`. |
+| **CM-01** | P1 | Solo el médico propietario y el último control del paciente son editables. |
+| **CM-03** | P1 | `mostrarSPAll`/`mostrarPPAll` pasan por `obtenerIdControlDetalleAutorizado()` y validan hash. |
+| **CM-19** | P1 | `setSintomas`/`setPatologias` validan existencia, estado `ACT` y duplicados antes de insertar. |
+| **CM-02** | P1 | Endpoints de detalle validan usuario/rol/propiedad antes de consultar. |
+| **CM-10** | P1 | `MAX_CAMPOS_TEXT = 10000` en historial/diagnóstico/indicaciones; PDO genérico en el alta. |
+| **INV-03** | P1 | Modelos de insumos lanzan excepción; controladores capturan `Throwable` y responden 5xx JSON. |
+| **INV-04** | P1 | `parametrosDataTables()` normaliza parámetros; proveedores captura `Throwable` y valida escalares. |
+| **API-DEF** | P1 | `setPassword()`/`setUsuario()` exigen escalares; login web/móvil responde 400/409 controlado. |
+| **API-SEC-09/SEC-09** | P1 | Perfil y login móvil devuelven mensajes genéricos; detalle solo en log. |
+| **API-5.1** | P1 | `Rutas::registrarBitacoraMovil()` registra endpoint, IP, User-Agent y usuario. |
+| **DEF-C09** | P2 | `responderJson()` unifica respuestas y códigos; router responde JSON 401/403/404/429. |
+| **DEF-C11** | P2 | `ValidacionNombre` acepta apóstrofos, guiones y partículas; conserva rechazo de HTML/números. |
+| **CM-06** | P2 | `mostrarDoctor()` agrupa por `id_personal` y ordena por ID. |
+| **CM-07** | P2 | `agregarSintoma` exige `guardar`, igual que el botón de la UI. |
+| **CM-08** | P2 | Se retiró `eliminarControl` de `equivalencias.php`; no tenía función/ruta/referencia. |
+| **CM-12** | P2 | Síntomas rechazan duplicados y exigen entre 3 y 25 caracteres. |
+| **CM-13** | P2 | `leerPaginacionDataTablesControl()` acota `start`/`length` y rechaza valores fuera de rango. |
+| **CM-17** | P2 | `responderJsonControl()` declara `application/json; charset=utf-8`. |
+| **CM-21** | P2 | `leerOrdenDataTablesControl()` normaliza `order`/`column`/`dir` y evita `TypeError`. |
+| **CM-22** | P2 | `personal_id_personal` e `id_patologiaDePaciente` están en los sanitizadores del módulo Control. |
+| **INV-05** | P2 | `declararCabeceraJson()` se aplica en los endpoints JSON de Insumos, Entrada y Proveedores. |
+| **INV-07** | P2 | `setRif()` valida `^[VJEGP]-[0-9]{8,9}$`; seed y pruebas actualizados. |
+| **INV-11** | P2 | `inventarioResponderError()`/`inventarioExigirArray()`; lecturas ya no devuelven 200 `[]` ni 500 vacío. |
+| **DEF-P02** | P2 | `setDireccion()` valida escalar y longitud 8–150; 151/5.000 responden 409. |
+| **RUTAS-WARN** | P3 | Accesos a `partes[]` con `?? ''`/`isset`; `header()` seguido de `die`/`exit`. Falta prueba de log sin warnings. |
+
+---
+
+## 2. Parciales: requieren una decisión o un ajuste
+
+| ID | P | Qué falta realmente | Intrusividad | Responsable | Decisión |
+|---|---|---|---|---|---|
+| **DEF-P01** | P0 | `update_paciente()` sigue devolviendo `$e->getMessage()` y el controlador lo publica. `insertar()` ya devuelve genérico para PDO. | **Muy baja** | ______ | [ ] Corregir catch + log |
+| **VPS-BACKUP** | P0 | Scripts, checksums y descarga existen; faltan backfill de ZIP viejos, restauración real del `.sql.gz` y retención remota. | Baja (VPS) | ______ | [ ] Verificar en VPS |
+| **VPS-3.3** | P0 | `Db.php` soporta TLS por `DB_SSL_CA`; faltan certificados y `require_secure_transport` en VPS. | Baja (VPS) | ______ | [ ] Verificar en VPS |
+| **INV-10** | P1 | Hospitalización consume un solo lote; no hay multi-lote. | **Alta** | ______ | [ ] Aceptar o rechazo funcional |
+| **API-2.3** | P1 | `ControllerApi` valida personal del centro, no que el paciente sea del doctor. | Media | ______ | [ ] Entra solo si API móvil se revisa |
+| **API-3.2** | P1 | Perfil y hospitalización devuelven datos sensibles (cédula, teléfono, correo, rol, clínicos). | Media | ______ | [ ] Entra solo si API móvil se revisa |
+| **VPS-3.2** | P1 | `database/segurity.sql` no versiona `UNIQUE(usuario)`. | Baja (SQL) | ______ | [ ] Añadir al dump/migración |
+| **DEF-05** | P2 | Un solo lote; se decidió no implementar multi-lote. | Alta | ______ | [ ] Aceptar deuda |
+| **DEF-06** | P2 | Runtime correcto; quedan `DescontarLotes` y `devolver_insumo_hospitalizacion` en dump. | Baja (SQL) | ______ | [ ] Dejar a DB-05 |
+| **OBS-01** | P2 | Faltan pruebas funcionales de totales. | Baja (tests) | ______ | [ ] Añadir pruebas |
+| **OBS-02** | P2 | Faltan pruebas de lote vencido. | Baja (tests) | ______ | [ ] Añadir pruebas |
+| **OBS-07** | P2 | Detecta inexistente con “Fallo”, pero no distingue actualización sin cambios. | Baja | ______ | [ ] Mensajes funcionales |
+| **OBS-11** | P2 | `guardarH` devuelve `$_POST` en el éxito. | **Muy baja** | ______ | [ ] Quitar `$_POST` |
+| **API-3.3** | P2 | 401 sin cifrar, listas crudas y contratos mixtos. | Media/alta | ______ | [ ] Obviar o alinear si la app lo exige |
+| **VPS-4.1** | P2 | Falta runbook de error log/rotación/monitoreo. | Baja (docs) | ______ | [ ] Documentar |
+| **DB-SCHEMA** | P2 | Sin `schema_migrations` ni versión única del esquema. | Media | ______ | [ ] Registrar migraciones |
+| **INV-01/02/09** | P2 | El dump ya tiene las vistas; falta confirmar paridad local/VPS y stock 0/papelera. | Baja (VPS) | ______ | [ ] Verificar en VPS |
+| **SEC-11** | P3 | CSP existe con `unsafe-inline`; HSTS no aparece. | Media | ______ | [ ] Obviar o ajustar CSP |
+
+---
+
+## 3. Abiertos / no verificables
+
+| ID | P | Qué falta | Intrusividad | Responsable | Decisión |
+|---|---|---|---|---|---|
+| **SEC-02** | P0 | El reset móvil sigue llevando el código dentro del JWT; no hay estado en servidor. | Media | ______ | [ ] Entra en esta entrega / deuda P0 |
+| **SEC-03** | P0 | El JWT móvil no revalida `usuario.estado` ni rol actual en cada petición. | Baja/media | ______ | [ ] Entra en esta entrega |
+| **API-1.4/SEC-08** | P0 | Rate limit por IP, `X-Forwarded-For`, contador no atómico y sin bloqueo por cuenta. | Media | ______ | [ ] Entra en esta entrega / deuda P0 |
+| **CM-05** | P1 | Patologías por fecha, no por `id_control`. | **Alta** | ______ | [ ] Aceptar legacy / corregir con migración |
+| **API-4.3** | P1 | `mostrarTodasCitasHoy()` y `mostrarHospitalizacionesApk()` sin `LIMIT`. | Baja | ______ | [ ] Añadir paginación |
+| **VPS-4.3** | P1 | Alertas CPU/memoria. | VPS | ______ | [ ] Verificar o skip |
+| **INV-08** | P2 | `id_insumo_e` no está en `setHashKeys` de `ControllerEntrada`. | **Muy baja** | ______ | [ ] Añadir hash |
+| **OBS-05** | P2 | No distingue paciente inexistente de paciente sin cita facturable. | Baja | ______ | [ ] Mensajes distintos |
+| **OBS-13** | P2 | Registro huérfano manual. | Manual | ______ | [ ] Documentar/skip |
+| **API-4.1** | P2 | TTFB sin nueva medición. | VPS | ______ | [ ] Medir o skip |
+| **API-FECHA** | P2 | `inicio=hoy` y rangos sin reejecutar. | Baja | ______ | [ ] Probar |
+| **DB-03** | P2 | Vistas con `DEFINER=root` en dump. | Baja (SQL) | ______ | [ ] Ajustar definer/security |
+| **DB-05** | P2 | Rutinas legacy en BD/dump. | Baja (SQL) | ______ | [ ] Eliminar/deprecar |
+| **DB-06** | P2 | `hospitalizacion` sigue con `FLOAT`. | Media (SQL) | ______ | [ ] Migrar a DECIMAL |
+| **SEC-06** | P3 | Claves TestLink/Selenium versionadas. | **Muy baja** | ______ | [ ] Sacar/rotar |
+| **SEC-07** | P3 | Rutas/auxiliares expuestas; `ControllerInicio` entra sin guarda de módulo. | Media | ______ | [ ] Añadir guardas |
+| **SEC-10** | P3 | `listaNegraAjax` no aplica guarda de rol. | **Muy baja** | ______ | [ ] Añadir guarda |
+| **SEC-12** | P3 | 16 usos de `innerHTML` con datos de BD. | Media | ______ | [ ] Obviar/parcial |
+| **SEC-13** | P3 | Login/logout sin CSRF. | Media | ______ | [ ] Añadir CSRF |
+| **SEC-14** | P3 | Fechas/commits/NTP/proceso. | Baja (proceso) | ______ | [ ] Documentar |
+| **FACTURA-TEC** | P3 | `facturaTokenCsrf()` lee dos veces la misma clave; `INSERT INTO usuario VALUES` sin columnas. | **Muy baja** | ______ | [ ] Corregir |
+
+---
+
+## 4. Fuera de alcance
+
+| ID | Repo / motivo |
+|---|---|
+| **H-03, H-04, H-05/H-09, H-10** | AI-T4 / VPS del componente inteligente. |
+| **AI-PAC, AI-ROL, AI-VAL, AI-TOOL** | AI-T4. |
+| **H-06/H-07/H-08, H-11, H-14, H-15, AI-CTX, AI-DOCS** | AI-T4 / documentación del componente inteligente. |
+| **API-1.2** | SSL Pinning: app móvil, otro repositorio. |
+
+---
+
+## 5. Discrepancias importantes con el MD
+
+- **DEF-P01 figura como cerrado, pero no lo está del todo:** `update_paciente()` sigue exponiendo `getMessage()`. Es el falso cierre más importante.
+- **RUTAS-WARN figura abierto**, pero el router ya está casi corregido; solo falta prueba de log.
+- **DEF-06**: el runtime está bien; lo pendiente es limpieza de BD, que corresponde a **DB-05**.
+- **INV-01/02/09**: el dump ya tiene las vistas, pero no hay evidencia de paridad con VPS/local.
+- **VPS-3.2** figura como “verificar”, pero el dump no tiene `UNIQUE(usuario)`.
+- **DB-05** figura como “verificar”, pero las rutinas legacy siguen presentes en el dump.
+- **API-3.3** no está cerrado: los 401 siguen sin cifrar y hay listas crudas.
+- **OBS-11** sigue parcial: `guardarH` devuelve `$_POST`.
+
+---
+
+## 6. Orden recomendado para la recta final
+
+### Ola 1 — Quick wins, bajo riesgo
+
+- [ ] **DEF-P01**: cambiar el catch de `update_paciente()` a mensaje genérico + `error_log`.
+- [ ] **SEC-03**: revalidar `usuario.estado` y rol actual en cada petición JWT.
+- [ ] **INV-08**: añadir `id_insumo_e` a `setHashKeys` en `ControllerEntrada`.
+- [ ] **OBS-11**: dejar de devolver `$_POST` en `guardarH`.
+- [ ] **OBS-05** y **OBS-07**: mensajes funcionales distintos.
+- [ ] **SEC-10**: guarda de rol en `listaNegraAjax`.
+- [ ] **SEC-06**: sacar/rotar claves de TestLink/Selenium.
+- [ ] **FACTURA-TEC**: corregir lectura duplicada del CSRF y especificar columnas del `INSERT`.
+- [ ] **API-4.3**: añadir `LIMIT`/paginación a citas y hospitalizaciones APK.
+- [ ] **DB-03**, **DB-05**, **VPS-3.2**: ajustes de dump/migración.
+- [ ] **OBS-01/02**: pruebas que faltan.
+
+### Ola 2 — Seguridad P0
+
+- [ ] **SEC-02**: estado del código de recuperación en servidor; no llevarlo en el JWT.
+- [ ] **API-1.4/SEC-08**: rate limit atómico, IP confiable y bloqueo por cuenta.
+
+> Si no se tocan, deben quedar como deuda P0 explícita y aceptada.
+
+### Ola 3 — API móvil (solo si entra en la revisión)
+
+- [ ] **API-2.3**: validar paciente del doctor en `ControllerApi`.
+- [ ] **API-3.2**: minimizar campos del perfil y hospitalización.
+- [ ] **API-3.3**: unificar contrato y cifrar también los 401/403.
+
+### Ola 4 — VPS / BD / medición
+
+- [ ] **VPS-BACKUP**: backfill, restauración real y retención remota.
+- [ ] **VPS-3.3**: TLS y `require_secure_transport`.
+- [ ] **VPS-4.3**, **VPS-4.1**, **API-4.1**, **API-FECHA**, **INV-01/02/09**: verificar/medir en VPS.
+- [ ] **DB-06**, **DB-SCHEMA**: DECIMAL y registro de migraciones.
+
+### Ola 5 — Obviar / aceptar para esta entrega
+
+- [ ] **CM-05**: aceptar como legacy; corregirlo exige migración.
+- [ ] **DEF-05**: aceptar el rechazo de stock multi-lote.
+- [ ] **DEF-06**: cerrar cuando se ejecute DB-05.
+- [ ] **OBS-13**: conciliación manual.
+- [ ] **SEC-11**: CSP estricta/HSTS, si no hay tiempo.
+- [ ] **SEC-12**: refactor completo de `innerHTML`, si no hay tiempo.
+- [ ] **SEC-14**: proceso interno.
+- [ ] **API-1.2** y **AI-*/H-***: fuera de este repo.
+
+---
+
+## 7. Reparto sugerido por módulo
+
+| Módulo | Ítems pendientes principales |
+|---|---|
+| **Citas** | DEF-C02 (VPS), API-4.3 (si aplica). |
+| **Control médico** | CM-05 (decisión). |
+| **Inventario** | INV-08, INV-10. |
+| **Hospitalización / Facturación** | DEF-05, DEF-06, OBS-01, OBS-02, OBS-05, OBS-07, OBS-11, OBS-13. |
+| **API móvil / login** | SEC-02, SEC-03, API-1.4/SEC-08, API-2.3, API-3.2, API-3.3. |
+| **BD / VPS** | VPS-BACKUP, VPS-3.2, VPS-3.3, VPS-4.1, VPS-4.3, DB-03, DB-05, DB-06, DB-SCHEMA, INV-01/02/09. |
+| **Seguridad / router / repo** | SEC-06, SEC-07, SEC-10, SEC-11, SEC-12, SEC-13, SEC-14, RUTAS-WARN, FACTURA-TEC. |
+
+---
+
+## 8. Decisiones que debemos tomar
+
+1. **CM-05**: ¿se acepta como deuda legacy o se corrige con migración de `patologiadepaciente`?
+2. **DEF-05**: ¿se queda el rechazo funcional actual o se implementa consumo multi-lote?
+3. **SEC-02 / SEC-03 / API-1.4**: ¿entran en esta entrega o se documentan como deuda P0?
+4. **API móvil**: ¿la revisión incluye los endpoints backend de la app o solo el sistema web?
+5. **VPS**: ¿se valida en esta revisión el backup, TLS, unique de usuario y alertas?
+6. **BD**: ¿se ejecutan DB-03, DB-05 y DB-06, o se dejan para una limpieza posterior?
+
+---
+
+## 9. Archivos de referencia
+
+- Lista maestra: `docs/CORRECCIONES_PENDIENTES_AUDITORIA.md`
+- Narrativa de correcciones: `docs/correciones_auditoria.md`
+- Router/sesión/JWT: `src/config/Rutas.php`
+- Rate limit: `src/config/RateLimiter.php`
+- Modelos clave: `src/modelos/ModeloPacientes.php`, `ModeloCita.php`, `ModeloControl.php`, `ModeloFactura.php`, `ModeloHospitalizacion.php`
+- Migraciones: `database/migraciones/002..011`
+- Dump/esquema: `database/bd.sql`, `database/segurity.sql`
+- Backups: `scripts/backups/`
+- Pruebas relevantes: `tests/citas_p0_test.php`, `tests/citas_p1_test.php`, `tests/sesion_web_seguridad_test.php`, `tests/tasa_oficial_seguridad_test.php`, `tests/auditoria_c09_cm13_test.php`
