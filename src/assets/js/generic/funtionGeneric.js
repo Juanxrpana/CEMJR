@@ -47,6 +47,15 @@ export const executePetition = async (url, method, data = null) => {
 
     let response = await fetch(url, options);
 
+    // Las peticiones AJAX no deben seguir redirecciones: si el router manda
+    // al login (302) la sesión ya no sirve y hay que avisarlo claramente.
+    if (response.redirected) {
+      return {
+        ok: false,
+        error: "La sesión expiró o se inició en otro dispositivo. Inicie sesión nuevamente.",
+      };
+    }
+
     // Si el servidor no responde JSON (ej: redirección al login por sesión
     // expirada, 429 del limitador de peticiones o un error 500), se devuelve
     // un error legible en lugar de lanzar y perder la causa real
