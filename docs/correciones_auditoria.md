@@ -453,8 +453,43 @@ El módulo de Mantenimiento ahora separa los respaldos en tres orígenes:
 
 - Solo un **Superadmin** puede listar, subir o restaurar. Se valida en servidor con `ModeloRoles::esSuperadmin()` y la contraseña de mantenimiento.
 - La nube no se expone por URL: el servidor lista con `rclone lsjson` y descarga con `rclone copyto`.
-- Se aceptan `.zip` y `.sql.gz`; los `.sql.gz` se verifican con su `.sha256` antes de descomprimir.
+- Se aceptan `.zip` y `.sql.gz`; ambos se verifican con su `.sha256` antes de restaurar cuando el checksum existe.
 - Tamaño máximo de importación: **256 MB** (`BACKUP_UPLOAD_MAX_MB` en `.env`).
+- En PHP debe existir al menos:
+
+```ini
+upload_max_filesize = 256M
+post_max_size = 260M
+max_execution_time = 300
+```
+
+### SHA-256
+
+**Importante:** el SHA-256 no estaba en el texto original del ítem **VPS-BACKUP** de la auditoría. Ese ítem pedía log, ZIP válido, restauración y retención. El SHA-256 se añadió al alinear el respaldo de MariaDB con el pipeline de MIDI.
+
+Estado actual:
+
+- [x] `backup_bd_cron.sh` genera `.sha256` para cada `.sql.gz`.
+- [x] La restauración `.sql.gz` verifica el SHA-256 antes de descomprimir.
+- [x] `generateBackup()` ahora genera `.sha256` para los ZIP nuevos.
+- [x] Los respaldos importados desde el PC generan `.sha256` (ZIP y `.sql.gz`).
+- [x] La restauración ZIP verifica el `.sha256` cuando existe.
+- [ ] Generar `.sha256` para los ZIP viejos que ya están en el VPS.
+- [ ] Confirmar en la UI que todos los ZIP muestran `SHA-256` después del backfill.
+- [ ] Restaurar en `bd_restore_test` el `.sql.gz` real del VPS.
+- [ ] Definir y automatizar retención remota (por ejemplo, 90 días solo para `cemjr_*`).
+
+Backfill de ZIP viejos:
+
+```bash
+cd /www/wwwroot/Sistema-del--CEM--JEHOVA-RAFA/database/r
+
+for f in *.zip; do
+  [ -f "$f.sha256" ] || sha256sum "$f" > "$f.sha256"
+done
+
+sha256sum -c *.zip.sha256
+```
 
 ### rclone para el usuario `www`
 
@@ -479,13 +514,6 @@ RCLONE_BD_PATH=midi/db
 ```
 
 Sin la barra inicial en `midi/db`.
-- En PHP debe existir al menos:
-
-```ini
-upload_max_filesize = 256M
-post_max_size = 260M
-max_execution_time = 300
-```
 
 ### Pruebas locales
 
