@@ -33,6 +33,17 @@ inconsistentes. Haz un respaldo antes:
 | 009 | `009_tasa_cambio_oficial.sql` | Crea `tasa_cambio`, la fuente de verdad de la tasa oficial del día (Bs por USD). La escribe el servidor desde la API o un supervisor; el navegador ya no puede imponerla. Es idempotente. |
 | 010 | `010_cita_reserva_propietario.sql` | Agrega `cita.reservado_por` para registrar qué usuario creó la reserva temporal. Al confirmar, solo ese usuario puede convertirla en cita Pendiente. Es idempotente. |
 | 011 | `011_cita_slot_unico.sql` | Agrega la columna generada `slot_activo` y el índice único `uq_cita_slot_activo` (doctor, fecha, hora) para que dos peticiones simultáneas no ocupen la misma franja. Respalda duplicados en `cita_dup_backup` y los deja como `Expirado`. Es idempotente. |
+| 012 | `012_usuario_unique.sql` | Agrega `UNIQUE(usuario)` en `segurity.usuario`. Si encuentra usuarios duplicados, aborta con un mensaje claro y no borra cuentas. Es idempotente. |
+| 013 | `013_vistas_security_invoker.sql` | Recrea las vistas de `bd` con `SQL SECURITY INVOKER`, sin `DEFINER=root`, para que una instalación nueva funcione con el usuario de la aplicación. Es idempotente. |
+| 014 | `014_hospitalizacion_decimal.sql` | Cambia `hospitalizacion.total`, `total_MoEx`, `precio_horas` y `precio_horas_MoEx` a `DECIMAL(12,2)`. Es idempotente. |
+| 015 | `015_schema_migrations.sql` | Crea la tabla `schema_migrations` y registra las migraciones 002–015. Es un registro informativo; no sustituye un runner. |
+
+## Notas sobre 012–015
+
+- La 012 aborta si hay usuarios duplicados; no elimina cuentas. El dump `segurity.sql` quitó dos usuarios duplicados históricos (`Usuario123` y `WDaniel123`) para poder aplicar el índice único.
+- La 013 usa las definiciones reales de las vistas y solo cambia `SQL SECURITY` a `INVOKER`.
+- La 014 es idempotente: `MODIFY COLUMN` a `DECIMAL(12,2)`.
+- La 015 crea `schema_migrations` y registra 002–015. Es informativa: si aplicas una migración nueva, agrega su fila manualmente.
 
 ## Notas sobre la 006
 

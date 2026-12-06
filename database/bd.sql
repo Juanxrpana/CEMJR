@@ -421,7 +421,7 @@ INSERT INTO `cita` (`id_cita`, `fecha`, `hora`, `estado`, `serviciomedico_id_ser
 (67, '2025-10-24', '10:01:00', 'Realizadas', 24, 25, '11:10:00', 20, '2026-06-03 20:07:05'),
 (68, '2025-10-06', '20:00:00', 'Pendiente', 24, 25, '21:10:00', 19, '2026-06-03 20:07:05'),
 (69, '2025-10-27', '20:00:00', 'DES', 24, 25, '21:10:00', 19, '2026-06-12 01:42:01'),
-(70, '2025-10-06', '20:00:00', 'Pendiente', 24, 25, '21:11:00', 19, '2026-06-03 20:07:05'),
+(70, '2025-10-06', '20:00:00', 'Expirado', 24, 25, '21:11:00', 19, '2026-06-03 20:07:05'),
 (71, '2026-03-30', '20:00:00', 'Pendiente', 24, 25, '21:00:00', 19, '2026-06-03 20:07:05'),
 (72, '2026-03-31', '14:00:00', 'Pendiente', 25, 104, '15:00:00', 22, '2026-06-03 20:07:05'),
 (74, '2026-06-08', '20:00:00', 'Expirado', 24, 25, '21:00:00', 19, '2026-06-03 20:47:25'),
@@ -702,6 +702,33 @@ CREATE TABLE `especialidades_solicitadas` (
 -- Estructura de tabla para la tabla `tasa_cambio`
 --
 
+CREATE TABLE `schema_migrations` (
+  `migracion` varchar(100) NOT NULL,
+  `aplicada_en` timestamp NOT NULL DEFAULT current_timestamp(),
+  `nota` varchar(255) DEFAULT NULL,
+  PRIMARY KEY (`migracion`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Volcado de datos para la tabla `schema_migrations`
+--
+
+INSERT INTO `schema_migrations` (`migracion`, `aplicada_en`, `nota`) VALUES
+('002_factura_integridad.sql', current_timestamp(), 'Importes DECIMAL y detalle de factura'),
+('003_factura_tipo_cambio.sql', current_timestamp(), 'Tipo de cambio en factura'),
+('004_usuario_app_y_trigger_enfermo.sql', current_timestamp(), 'Usuario de aplicación y trigger ENFERMO'),
+('005_permisos_respaldo_cemjr_app.sql', current_timestamp(), 'Lectura de rutinas para respaldo'),
+('006_usuario_y_permisos_respaldo.sql', current_timestamp(), 'Consolidación de permisos de respaldo'),
+('007_patologia_unica_y_trigger_enfermo.sql', current_timestamp(), 'Patologías únicas por paciente/día'),
+('008_hospitalizacion_control.sql', current_timestamp(), 'Relación hospitalización-control'),
+('009_tasa_cambio_oficial.sql', current_timestamp(), 'Tasa oficial persistida en servidor'),
+('010_cita_reserva_propietario.sql', current_timestamp(), 'Dueño de la reserva de cita'),
+('011_cita_slot_unico.sql', current_timestamp(), 'Índice único de franja de cita'),
+('012_usuario_unique.sql', current_timestamp(), 'Usuario único en segurity.usuario'),
+('013_vistas_security_invoker.sql', current_timestamp(), 'Vistas con SQL SECURITY INVOKER'),
+('014_hospitalizacion_decimal.sql', current_timestamp(), 'Importes de hospitalización en DECIMAL'),
+('015_schema_migrations.sql', current_timestamp(), 'Registro de migraciones aplicadas');
+
 CREATE TABLE `tasa_cambio` (
   `fecha` date NOT NULL,
   `tasa` decimal(12,4) NOT NULL,
@@ -803,10 +830,10 @@ INSERT INTO `horarioydoctor` (`id_horarioydoctor`, `id_personal`, `id_horario`, 
 CREATE TABLE `hospitalizacion` (
   `id_hospitalizacion` int(11) NOT NULL,
   `fecha_hora_inicio` datetime NOT NULL,
-  `precio_horas` float DEFAULT NULL,
-  `precio_horas_MoEx` float DEFAULT NULL,
-  `total` float DEFAULT NULL,
-  `total_MoEx` float DEFAULT NULL,
+  `precio_horas` decimal(12,2) DEFAULT NULL,
+  `precio_horas_MoEx` decimal(12,2) DEFAULT NULL,
+  `total` decimal(12,2) DEFAULT NULL,
+  `total_MoEx` decimal(12,2) DEFAULT NULL,
   `id_paciente` int(11) NOT NULL,
   `fecha_hora_final` datetime DEFAULT NULL,
   `estado` varchar(25) CHARACTER SET latin1 COLLATE latin1_swedish_ci NOT NULL,
@@ -1547,7 +1574,7 @@ CREATE TABLE `view_resumen_insumos` (
 --
 DROP TABLE IF EXISTS `distribucion_edad_genero`;
 
-CREATE ALGORITHM=UNDEFINED DEFINER=`root`@`localhost` SQL SECURITY DEFINER VIEW `distribucion_edad_genero`  AS SELECT `sub`.`rango_edad` AS `rango_edad`, sum(case when `sub`.`genero` = 'masculino' then `sub`.`cantidad` else 0 end) AS `masculino`, sum(case when `sub`.`genero` = 'femenino' then `sub`.`cantidad` else 0 end) AS `femenino`, sum(`sub`.`cantidad`) AS `total`, (select count(0) from `paciente` where `paciente`.`genero` = 'masculino') AS `total_masculino`, (select count(0) from `paciente` where `paciente`.`genero` = 'femenino') AS `total_femenino` FROM (select case when timestampdiff(YEAR,`paciente`.`fn`,curdate()) between 0 and 12 then '0-12' when timestampdiff(YEAR,`paciente`.`fn`,curdate()) between 13 and 19 then '13-19' when timestampdiff(YEAR,`paciente`.`fn`,curdate()) between 20 and 35 then '20-35' when timestampdiff(YEAR,`paciente`.`fn`,curdate()) between 36 and 50 then '36-50' when timestampdiff(YEAR,`paciente`.`fn`,curdate()) between 51 and 65 then '51-65' else '66+' end AS `rango_edad`,`paciente`.`genero` AS `genero`,count(0) AS `cantidad` from `paciente` group by case when timestampdiff(YEAR,`paciente`.`fn`,curdate()) between 0 and 12 then '0-12' when timestampdiff(YEAR,`paciente`.`fn`,curdate()) between 13 and 19 then '13-19' when timestampdiff(YEAR,`paciente`.`fn`,curdate()) between 20 and 35 then '20-35' when timestampdiff(YEAR,`paciente`.`fn`,curdate()) between 36 and 50 then '36-50' when timestampdiff(YEAR,`paciente`.`fn`,curdate()) between 51 and 65 then '51-65' else '66+' end,`paciente`.`genero`) AS `sub` GROUP BY `sub`.`rango_edad` ORDER BY `sub`.`rango_edad` ASC ;
+CREATE ALGORITHM=UNDEFINED SQL SECURITY INVOKER VIEW `distribucion_edad_genero`  AS SELECT `sub`.`rango_edad` AS `rango_edad`, sum(case when `sub`.`genero` = 'masculino' then `sub`.`cantidad` else 0 end) AS `masculino`, sum(case when `sub`.`genero` = 'femenino' then `sub`.`cantidad` else 0 end) AS `femenino`, sum(`sub`.`cantidad`) AS `total`, (select count(0) from `paciente` where `paciente`.`genero` = 'masculino') AS `total_masculino`, (select count(0) from `paciente` where `paciente`.`genero` = 'femenino') AS `total_femenino` FROM (select case when timestampdiff(YEAR,`paciente`.`fn`,curdate()) between 0 and 12 then '0-12' when timestampdiff(YEAR,`paciente`.`fn`,curdate()) between 13 and 19 then '13-19' when timestampdiff(YEAR,`paciente`.`fn`,curdate()) between 20 and 35 then '20-35' when timestampdiff(YEAR,`paciente`.`fn`,curdate()) between 36 and 50 then '36-50' when timestampdiff(YEAR,`paciente`.`fn`,curdate()) between 51 and 65 then '51-65' else '66+' end AS `rango_edad`,`paciente`.`genero` AS `genero`,count(0) AS `cantidad` from `paciente` group by case when timestampdiff(YEAR,`paciente`.`fn`,curdate()) between 0 and 12 then '0-12' when timestampdiff(YEAR,`paciente`.`fn`,curdate()) between 13 and 19 then '13-19' when timestampdiff(YEAR,`paciente`.`fn`,curdate()) between 20 and 35 then '20-35' when timestampdiff(YEAR,`paciente`.`fn`,curdate()) between 36 and 50 then '36-50' when timestampdiff(YEAR,`paciente`.`fn`,curdate()) between 51 and 65 then '51-65' else '66+' end,`paciente`.`genero`) AS `sub` GROUP BY `sub`.`rango_edad` ORDER BY `sub`.`rango_edad` ASC ;
 
 -- --------------------------------------------------------
 
@@ -1556,7 +1583,7 @@ CREATE ALGORITHM=UNDEFINED DEFINER=`root`@`localhost` SQL SECURITY DEFINER VIEW 
 --
 DROP TABLE IF EXISTS `especialidades_solicitadas`;
 
-CREATE ALGORITHM=UNDEFINED DEFINER=`root`@`localhost` SQL SECURITY DEFINER VIEW `especialidades_solicitadas`  AS SELECT `cs`.`nombre` AS `especialidad`, `c`.`fecha` AS `fecha`, count(`c`.`id_cita`) AS `total_solicitudes` FROM ((`cita` `c` join `serviciomedico` `sm` on(`c`.`serviciomedico_id_servicioMedico` = `sm`.`id_servicioMedico`)) join `categoria_servicio` `cs` on(`sm`.`id_categoria` = `cs`.`id_categoria`)) ;
+CREATE ALGORITHM=UNDEFINED SQL SECURITY INVOKER VIEW `especialidades_solicitadas`  AS SELECT `cs`.`nombre` AS `especialidad`, `c`.`fecha` AS `fecha`, count(`c`.`id_cita`) AS `total_solicitudes` FROM ((`cita` `c` join `serviciomedico` `sm` on(`c`.`serviciomedico_id_servicioMedico` = `sm`.`id_servicioMedico`)) join `categoria_servicio` `cs` on(`sm`.`id_categoria` = `cs`.`id_categoria`)) ;
 
 -- --------------------------------------------------------
 
@@ -1565,7 +1592,7 @@ CREATE ALGORITHM=UNDEFINED DEFINER=`root`@`localhost` SQL SECURITY DEFINER VIEW 
 --
 DROP TABLE IF EXISTS `insumos_estadisticas`;
 
-CREATE ALGORITHM=UNDEFINED DEFINER=`root`@`localhost` SQL SECURITY DEFINER VIEW `insumos_estadisticas`  AS SELECT `i`.`nombre` AS `nombre_insumo`, sum(`df`.`cantidad`) AS `total_usado` FROM ((`detalle_factura` `df` join `entrada_insumo` `ei` on(`ei`.`id_entradaDeInsumo` = `df`.`entrada_insumo_id_entradaDeInsumo`)) join `insumo` `i` on(`i`.`id_insumo` = `ei`.`id_insumo`)) WHERE `df`.`entrada_insumo_id_entradaDeInsumo` is not null GROUP BY `ei`.`id_insumo` ;
+CREATE ALGORITHM=UNDEFINED SQL SECURITY INVOKER VIEW `insumos_estadisticas`  AS SELECT `i`.`nombre` AS `nombre_insumo`, sum(`df`.`cantidad`) AS `total_usado` FROM ((`detalle_factura` `df` join `entrada_insumo` `ei` on(`ei`.`id_entradaDeInsumo` = `df`.`entrada_insumo_id_entradaDeInsumo`)) join `insumo` `i` on(`i`.`id_insumo` = `ei`.`id_insumo`)) WHERE `df`.`entrada_insumo_id_entradaDeInsumo` is not null GROUP BY `ei`.`id_insumo` ;
 
 -- --------------------------------------------------------
 
@@ -1574,7 +1601,7 @@ CREATE ALGORITHM=UNDEFINED DEFINER=`root`@`localhost` SQL SECURITY DEFINER VIEW 
 --
 DROP TABLE IF EXISTS `tasa_morbilidad`;
 
-CREATE ALGORITHM=UNDEFINED DEFINER=`root`@`localhost` SQL SECURITY DEFINER VIEW `tasa_morbilidad`  AS SELECT `p`.`nombre_patologia` AS `nombre_patologia`, count(distinct `pp`.`id_paciente`) AS `casos`, round(count(distinct `pp`.`id_paciente`) / (select count(0) from `paciente`) * 1000,2) AS `tasa_por_1000` FROM (`patologiadepaciente` `pp` join `patologia` `p` on(`pp`.`id_patologia` = `p`.`id_patologia`)) GROUP BY `pp`.`id_patologia` ORDER BY count(distinct `pp`.`id_paciente`) DESC ;
+CREATE ALGORITHM=UNDEFINED SQL SECURITY INVOKER VIEW `tasa_morbilidad`  AS SELECT `p`.`nombre_patologia` AS `nombre_patologia`, count(distinct `pp`.`id_paciente`) AS `casos`, round(count(distinct `pp`.`id_paciente`) / (select count(0) from `paciente`) * 1000,2) AS `tasa_por_1000` FROM (`patologiadepaciente` `pp` join `patologia` `p` on(`pp`.`id_patologia` = `p`.`id_patologia`)) GROUP BY `pp`.`id_patologia` ORDER BY count(distinct `pp`.`id_paciente`) DESC ;
 
 -- --------------------------------------------------------
 
@@ -1583,7 +1610,7 @@ CREATE ALGORITHM=UNDEFINED DEFINER=`root`@`localhost` SQL SECURITY DEFINER VIEW 
 --
 DROP TABLE IF EXISTS `view_detalle_entradas`;
 
-CREATE ALGORITHM=UNDEFINED DEFINER=`root`@`localhost` SQL SECURITY DEFINER VIEW `view_detalle_entradas`  AS SELECT `ei`.`fechaDeVencimiento` AS `fechaDeVencimiento`, `ei`.`id_entradaDeInsumo` AS `id_entradaDeInsumo`, `i`.`imagen` AS `imagen`, `i`.`nombre` AS `nombre`, `i`.`descripcion` AS `descripcion`, `i`.`marca` AS `marca`, `i`.`medida` AS `medida`, `i`.`precio` AS `precio`, `i`.`stockMinimo` AS `stockMinimo`, `i`.`iva` AS `iva`, `i`.`id_insumo` AS `id_insumo_e`, `e`.`id_entrada` AS `id_entrada`, `e`.`id_proveedor` AS `id_proveedor`, `e`.`numero_de_lote` AS `numero_de_lote`, `e`.`fechaDeIngreso` AS `fechaDeIngreso`, `e`.`estado` AS `estado`, `ei`.`cantidad_entrante` AS `cantidad_entrada`, `ei`.`precio` AS `precio_entrada`, `p`.`nombre` AS `proveedor`, `p`.`email` AS `correo` FROM (((`entrada_insumo` `ei` join `insumo` `i` on(`i`.`id_insumo` = `ei`.`id_insumo`)) join `entrada` `e` on(`e`.`id_entrada` = `ei`.`id_entrada`)) join `proveedor` `p` on(`p`.`id_proveedor` = `e`.`id_proveedor`)) WHERE `i`.`estado` = 'ACT' AND `ei`.`fechaDeVencimiento` > curdate() ORDER BY `ei`.`fechaDeVencimiento` ASC ;
+CREATE ALGORITHM=UNDEFINED SQL SECURITY INVOKER VIEW `view_detalle_entradas`  AS SELECT `ei`.`fechaDeVencimiento` AS `fechaDeVencimiento`, `ei`.`id_entradaDeInsumo` AS `id_entradaDeInsumo`, `i`.`imagen` AS `imagen`, `i`.`nombre` AS `nombre`, `i`.`descripcion` AS `descripcion`, `i`.`marca` AS `marca`, `i`.`medida` AS `medida`, `i`.`precio` AS `precio`, `i`.`stockMinimo` AS `stockMinimo`, `i`.`iva` AS `iva`, `i`.`id_insumo` AS `id_insumo_e`, `e`.`id_entrada` AS `id_entrada`, `e`.`id_proveedor` AS `id_proveedor`, `e`.`numero_de_lote` AS `numero_de_lote`, `e`.`fechaDeIngreso` AS `fechaDeIngreso`, `e`.`estado` AS `estado`, `ei`.`cantidad_entrante` AS `cantidad_entrada`, `ei`.`precio` AS `precio_entrada`, `p`.`nombre` AS `proveedor`, `p`.`email` AS `correo` FROM (((`entrada_insumo` `ei` join `insumo` `i` on(`i`.`id_insumo` = `ei`.`id_insumo`)) join `entrada` `e` on(`e`.`id_entrada` = `ei`.`id_entrada`)) join `proveedor` `p` on(`p`.`id_proveedor` = `e`.`id_proveedor`)) WHERE `i`.`estado` = 'ACT' AND `ei`.`fechaDeVencimiento` > curdate() ORDER BY `ei`.`fechaDeVencimiento` ASC ;
 
 -- --------------------------------------------------------
 
@@ -1592,7 +1619,7 @@ CREATE ALGORITHM=UNDEFINED DEFINER=`root`@`localhost` SQL SECURITY DEFINER VIEW 
 --
 DROP TABLE IF EXISTS `view_factura`;
 
-CREATE ALGORITHM=UNDEFINED DEFINER=`root`@`localhost` SQL SECURITY DEFINER VIEW `view_factura`  AS SELECT `f`.`id_factura` AS `id_factura`, `f`.`fecha` AS `fecha`, `f`.`total` AS `total`, `f`.`id_cliente` AS `id_cliente`, `p`.`nombre` AS `nombre_p`, `p`.`apellido` AS `apellido_p`, `p`.`nacionalidad` AS `nacionalidad`, `p`.`cedula` AS `cedula_p` FROM (`factura` `f` join `cliente` `p` on(`p`.`id_cliente` = `f`.`id_cliente`)) ;
+CREATE ALGORITHM=UNDEFINED SQL SECURITY INVOKER VIEW `view_factura`  AS SELECT `f`.`id_factura` AS `id_factura`, `f`.`fecha` AS `fecha`, `f`.`total` AS `total`, `f`.`id_cliente` AS `id_cliente`, `p`.`nombre` AS `nombre_p`, `p`.`apellido` AS `apellido_p`, `p`.`nacionalidad` AS `nacionalidad`, `p`.`cedula` AS `cedula_p` FROM (`factura` `f` join `cliente` `p` on(`p`.`id_cliente` = `f`.`id_cliente`)) ;
 
 -- --------------------------------------------------------
 
@@ -1601,7 +1628,7 @@ CREATE ALGORITHM=UNDEFINED DEFINER=`root`@`localhost` SQL SECURITY DEFINER VIEW 
 --
 DROP TABLE IF EXISTS `view_paciente_hospitalizado`;
 
-CREATE ALGORITHM=UNDEFINED DEFINER=`root`@`localhost` SQL SECURITY DEFINER VIEW `view_paciente_hospitalizado`  AS SELECT row_number() over ( order by `h`.`id_hospitalizacion`) - 1 AS `indice`, `h`.`id_hospitalizacion` AS `id_hospitalizacion`, `h`.`fecha_hora_inicio` AS `fecha_hora_inicio`, `h`.`precio_horas` AS `precio_horas`, `h`.`fecha_hora_final` AS `fecha_hora_final`, `h`.`total` AS `total`, `con`.`id_control` AS `id_control`, `con`.`diagnostico` AS `diagnostico`, `con`.`historiaclinica` AS `historiaclinica`, `pac`.`id_paciente` AS `id_paciente`, `pac`.`nacionalidad` AS `nacionalidad`, `pac`.`cedula` AS `cedula`, `pac`.`nombre` AS `nombre`, `pac`.`apellido` AS `apellido`, `u`.`id_usuario` AS `id_usuario`, `pe`.`nombre` AS `nombredoc`, `pe`.`apellido` AS `apellidodoc`, `u`.`estado` AS `estado_usuario`, `h`.`estado` AS `estado_hospitalizacion` FROM ((((((`hospitalizacion` `h` join `paciente` `pac` on(`h`.`id_paciente` = `pac`.`id_paciente`)) join `control` `con` on(`con`.`id_control` = (select `con2`.`id_control` from `control` `con2` where `con2`.`id_paciente` = `pac`.`id_paciente` and `con2`.`estado` = 'DES' order by `con2`.`id_control` desc limit 1))) join `segurity`.`usuario` `u` on(`con`.`id_usuario` = `u`.`id_usuario`)) join `personal` `pe` on(`pe`.`usuario` = `u`.`id_usuario`)) join `personal_has_serviciomedico` `psm` on(`psm`.`personal_id_personal` = `pe`.`id_personal`)) join `serviciomedico` `sm` on(`sm`.`id_servicioMedico` = `psm`.`serviciomedico_id_servicioMedico`)) ;
+CREATE ALGORITHM=UNDEFINED SQL SECURITY INVOKER VIEW `view_paciente_hospitalizado`  AS SELECT row_number() over ( order by `h`.`id_hospitalizacion`) - 1 AS `indice`, `h`.`id_hospitalizacion` AS `id_hospitalizacion`, `h`.`fecha_hora_inicio` AS `fecha_hora_inicio`, `h`.`precio_horas` AS `precio_horas`, `h`.`fecha_hora_final` AS `fecha_hora_final`, `h`.`total` AS `total`, `con`.`id_control` AS `id_control`, `con`.`diagnostico` AS `diagnostico`, `con`.`historiaclinica` AS `historiaclinica`, `pac`.`id_paciente` AS `id_paciente`, `pac`.`nacionalidad` AS `nacionalidad`, `pac`.`cedula` AS `cedula`, `pac`.`nombre` AS `nombre`, `pac`.`apellido` AS `apellido`, `u`.`id_usuario` AS `id_usuario`, `pe`.`nombre` AS `nombredoc`, `pe`.`apellido` AS `apellidodoc`, `u`.`estado` AS `estado_usuario`, `h`.`estado` AS `estado_hospitalizacion` FROM ((((((`hospitalizacion` `h` join `paciente` `pac` on(`h`.`id_paciente` = `pac`.`id_paciente`)) join `control` `con` on(`con`.`id_control` = (select `con2`.`id_control` from `control` `con2` where `con2`.`id_paciente` = `pac`.`id_paciente` and `con2`.`estado` = 'DES' order by `con2`.`id_control` desc limit 1))) join `segurity`.`usuario` `u` on(`con`.`id_usuario` = `u`.`id_usuario`)) join `personal` `pe` on(`pe`.`usuario` = `u`.`id_usuario`)) join `personal_has_serviciomedico` `psm` on(`psm`.`personal_id_personal` = `pe`.`id_personal`)) join `serviciomedico` `sm` on(`sm`.`id_servicioMedico` = `psm`.`serviciomedico_id_servicioMedico`)) ;
 
 -- --------------------------------------------------------
 
@@ -1610,7 +1637,7 @@ CREATE ALGORITHM=UNDEFINED DEFINER=`root`@`localhost` SQL SECURITY DEFINER VIEW 
 --
 DROP TABLE IF EXISTS `view_resumen_insumos`;
 
-CREATE ALGORITHM=UNDEFINED DEFINER=`root`@`localhost` SQL SECURITY DEFINER VIEW `view_resumen_insumos`  AS SELECT `i`.`id_insumo` AS `id_insumo`, `i`.`imagen` AS `imagen`, `i`.`nombre` AS `nombre`, `i`.`descripcion` AS `descripcion`, `i`.`marca` AS `marca`, `i`.`medida` AS `medida`, `i`.`precio` AS `precio`, `i`.`stockMinimo` AS `stockMinimo`, `i`.`iva` AS `iva`, sum(`ei`.`cantidad_disponible`) AS `disponible` FROM ((`entrada_insumo` `ei` join `insumo` `i` on(`i`.`id_insumo` = `ei`.`id_insumo`)) join `entrada` `e` on(`e`.`id_entrada` = `ei`.`id_entrada`)) WHERE `i`.`estado` = 'ACT' AND `e`.`estado` = 'ACT' AND `ei`.`fechaDeVencimiento` > curdate() GROUP BY `i`.`id_insumo` ;
+CREATE ALGORITHM=UNDEFINED SQL SECURITY INVOKER VIEW `view_resumen_insumos`  AS SELECT `i`.`id_insumo` AS `id_insumo`, `i`.`imagen` AS `imagen`, `i`.`nombre` AS `nombre`, `i`.`descripcion` AS `descripcion`, `i`.`marca` AS `marca`, `i`.`medida` AS `medida`, `i`.`precio` AS `precio`, `i`.`stockMinimo` AS `stockMinimo`, `i`.`iva` AS `iva`, sum(`ei`.`cantidad_disponible`) AS `disponible` FROM ((`entrada_insumo` `ei` join `insumo` `i` on(`i`.`id_insumo` = `ei`.`id_insumo`)) join `entrada` `e` on(`e`.`id_entrada` = `ei`.`id_entrada`)) WHERE `i`.`estado` = 'ACT' AND `e`.`estado` = 'ACT' AND `ei`.`fechaDeVencimiento` > curdate() GROUP BY `i`.`id_insumo` ;
 
 --
 -- Índices para tablas volcadas

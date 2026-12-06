@@ -71,7 +71,7 @@ $marcador = 'ZZTESTHARNESS';
 $paciente = $pdo->query("SELECT id_paciente, cedula FROM paciente WHERE estado='ACT' LIMIT 1")->fetch(PDO::FETCH_ASSOC);
 $doctor   = $pdo->query("SELECT u.id_usuario FROM segurity.usuario u LIMIT 1")->fetch(PDO::FETCH_ASSOC);
 $sintoma  = $pdo->query("SELECT id_sintomas FROM sintomas WHERE estado='ACT' LIMIT 1")->fetch(PDO::FETCH_ASSOC);
-$patologia = $pdo->query("SELECT id_patologia FROM patologia LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+$patologia = $pdo->query("SELECT id_patologia FROM patologia WHERE estado='ACT' LIMIT 1")->fetch(PDO::FETCH_ASSOC);
 $insumo   = $pdo->query("SELECT id_insumo FROM insumo WHERE estado='ACT' LIMIT 1")->fetch(PDO::FETCH_ASSOC);
 $proveedor = $pdo->query("SELECT id_proveedor FROM proveedor WHERE estado='ACT' LIMIT 1")->fetch(PDO::FETCH_ASSOC);
 

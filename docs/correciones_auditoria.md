@@ -552,6 +552,85 @@ La segunda prueba restaura un `.sql.gz` real en `bd_restore_test`, verifica dato
 
 ---
 
+## Esquema reproducible — VPS-3.2, DB-03, DB-06 y DB-SCHEMA
+
+**Estado:** cerrado en local; falta aplicar las migraciones en el VPS.
+
+### Migraciones nuevas
+
+```text
+012_usuario_unique.sql
+013_vistas_security_invoker.sql
+014_hospitalizacion_decimal.sql
+015_schema_migrations.sql
+```
+
+### VPS-3.2 — usuario único
+
+- `012_usuario_unique.sql` comprueba duplicados y crea `UNIQUE(usuario)`.
+- Si hay duplicados, aborta con un mensaje claro; no borra cuentas.
+- `database/segurity.sql` ya incluye `ADD UNIQUE KEY usuario (usuario)`.
+- Se eliminaron del dump dos usuarios duplicados históricos (`Usuario123` y `WDaniel123`) para que el dump pueda importarse con el índice único.
+
+### DB-03 — vistas invoker
+
+- `013_vistas_security_invoker.sql` recrea las 8 vistas de `bd` con `SQL SECURITY INVOKER`.
+- Usa las definiciones reales de la base local, sin reescribir la lógica.
+- `database/bd.sql` ya no deja vistas con `DEFINER=root` + `SECURITY DEFINER`.
+
+### DB-06 — hospitalización decimal
+
+- `014_hospitalizacion_decimal.sql` deja las cuatro columnas en `DECIMAL(12,2)`.
+- `database/bd.sql` ya usa `DECIMAL(12,2)`.
+
+### DB-SCHEMA — registro de migraciones
+
+- `015_schema_migrations.sql` crea `schema_migrations` y registra 002–015.
+- Es un registro informativo; no sustituye un runner de migraciones.
+- `database/bd.sql` incluye la tabla y las filas.
+
+### Evidencia local
+
+```text
+tests/esquema_reproducible_test.php  24/24
+```
+
+Comprueba:
+
+- `UNIQUE(usuario)` y rechazo de duplicado con 1062.
+- Las 8 vistas con `SQL SECURITY INVOKER`.
+- Las 4 columnas de hospitalización en `DECIMAL(12,2)`.
+- `schema_migrations` con 012–015.
+- Coherencia de `bd.sql` y `segurity.sql`.
+
+Además se importaron los dumps en bases temporales:
+
+- `database/bd.sql` → `bd_schema_test`: importación OK, 8 vistas `INVOKER`, `total` decimal, 14 migraciones.
+- `database/segurity.sql` → `segurity_schema_test`: importación OK y `UNIQUE(usuario)` presente.
+
+### Aplicar en VPS
+
+```bash
+cd /www/wwwroot/Sistema-del--CEM--JEHOVA-RAFA
+git pull
+
+mysql -u root -p bd < database/migraciones/012_usuario_unique.sql
+mysql -u root -p bd < database/migraciones/013_vistas_security_invoker.sql
+mysql -u root -p bd < database/migraciones/014_hospitalizacion_decimal.sql
+mysql -u root -p bd < database/migraciones/015_schema_migrations.sql
+```
+
+Verificar:
+
+```sql
+SHOW INDEX FROM segurity.usuario;
+SHOW CREATE VIEW bd.view_factura;
+SHOW COLUMNS FROM bd.hospitalizacion;
+SELECT * FROM bd.schema_migrations ORDER BY migracion;
+```
+
+---
+
 ## Notas de despliegue
 
 1. Aplicar la migración `009_tasa_cambio_oficial.sql` en el VPS.
