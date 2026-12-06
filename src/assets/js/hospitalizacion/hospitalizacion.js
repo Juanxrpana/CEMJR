@@ -70,12 +70,11 @@ const historial_editar = document.getElementById("historiaE");
 const diagnostico_editar = document.getElementById("diagnostico");
 const idHptE = document.getElementById("idHptE");
 const btn_add_hosp = document.getElementById("btnAgregarH");
-const horas = document.querySelector("#horasS");
-const costoHoras = document.querySelector("#costoHS");
-const costoHorasMoEx = document.querySelector("#costoHSMoEx");
 const btnGuardarCH = document.querySelector("#btnCH");
 const alertaNoHayPrecioH = document.getElementById("alertaPrecioHora");
 const btnAgregar = document.getElementById("btnAgregarH");
+const costoHoras = document.querySelector("#costoHS");
+const costoHorasMoEx = document.querySelector("#costoHSMoEx");
 const btn_open_modal_paciente = document.getElementById("aPaciente");
 
 // Resumen visual del formulario de hospitalización
@@ -127,9 +126,6 @@ document
   ?.addEventListener("shown.bs.modal", actualizarResumenH);
 actualizarResumenH();
 // inputs del costo y las horas del servicio
-let iHS = document.getElementById("inpHorasS");
-let iCS = document.getElementById("inpCostoHS");
-let iHME = document.getElementById("inpHorasMoEx");
 let iCME = document.getElementById("inpCostoHMoEx");
 
 const selector = ".exampleTable";
@@ -145,6 +141,17 @@ if (!valorDelDolar || valorDelDolar <= 0) {
     })
     .catch(() => {});
 }
+
+// Migración de la configuración antigua: antes costoMoEx era el total USD
+// para una base de horas; ahora es USD por hora.
+(() => {
+  const horaGuardada = Number(localStorage.getItem("hora"));
+  const costoGuardadoME = Number(localStorage.getItem("costoMoEx"));
+  if (horaGuardada > 1 && costoGuardadoME > 0) {
+    localStorage.setItem("costoMoEx", costoGuardadoME / horaGuardada);
+    localStorage.setItem("hora", 1);
+  }
+})();
 let horaInicioHosp = 0;
 let dataH = [];
 let dataServices = [];
@@ -535,11 +542,21 @@ const mostrarInf = async (indice) => {
   let diferencia = fechaActual - fechaInicio;
   // el total de horas (con decimales)
   let horasTotales = diferencia / (1000 * 60 * 60);
-  let storedHora = localStorage.getItem("hora");
-  let storedCosto = localStorage.getItem("costo");
-  let storedCostoMoEx = localStorage.getItem("costoMoEx");
-  let costoH = parseFloat(storedCosto) / parseInt(storedHora);
-  let costoHMoEx = parseFloat(storedCostoMoEx) / parseInt(storedHora);
+  let storedCostoMoEx = Number(localStorage.getItem("costoMoEx")) || 0;
+  let costoHMoEx = storedCostoMoEx;
+
+  let storedDolar = tasaGuardada();
+  if (!storedDolar || storedDolar <= 0) {
+    const infoTasa = await valorDolar();
+    storedDolar = Number(infoTasa?.tasa) || 0;
+  }
+  const tasa = Number(storedDolar);
+  if (!Number.isFinite(tasa) || tasa <= 0) {
+    throw new Error("No se pudo obtener una tasa de cambio válida.");
+  }
+  valorDelDolar = tasa;
+
+  let costoH = costoHMoEx * tasa;
 
   // monto de horas y minutos
   let monto = horasTotales * costoH;
@@ -554,19 +571,8 @@ const mostrarInf = async (indice) => {
     totalMontoI = 0;
   }
 
-  let total = totalMontoI + monto;
-  let storedDolar = tasaGuardada();
-  if (!storedDolar || storedDolar <= 0) {
-    const infoTasa = await valorDolar();
-    storedDolar = Number(infoTasa?.tasa) || 0;
-  }
-  const tasa = Number(storedDolar);
-  if (!Number.isFinite(tasa) || tasa <= 0) {
-    throw new Error("No se pudo obtener una tasa de cambio válida.");
-  }
-  valorDelDolar = tasa;
+  let total = totalMontoI * tasa + monto;
   let totalME = totalMontoI + montoMoEx;
-  total = totalMontoI * tasa + monto;
   monto = parseFloat(monto) ? parseFloat(monto) : 0;
   montoMoEx = parseFloat(montoMoEx) ? parseFloat(montoMoEx) : 0;
   total = parseFloat(total) ? parseFloat(total) : 0;
@@ -610,86 +616,84 @@ const sumaPrecioIH = async (id) => {
   }
 };
 
-// para traerme la hora y su costo
+// guarda la tarifa en USD/hora; Bs se calcula con la tasa oficial
 const enviarHoraCosto = async () => {
-  let hora = parseInt(iHS.value.trim());
-  let costo = parseFloat(iCS.value.trim());
-  let costoMoEx = parseFloat(iCME.value.trim());
+  const costoMoEx = Number(iCME?.value);
 
-  hora = hora === "" ? "00" : hora;
-  costo = costo === "" ? "00" : costo;
-  costoMoEx = costoMoEx === "" ? "00" : costoMoEx;
+  if (!Number.isFinite(costoMoEx) || costoMoEx <= 0) {
+    alertError("Error", "Ingrese una tarifa por hora válida en USD.");
+    return;
+  }
 
-  localStorage.setItem("hora", hora);
-  localStorage.setItem("costo", costo);
+  let tasa = tasaGuardada();
+  if (!tasa || tasa <= 0) {
+    const infoTasa = await valorDolar();
+    tasa = Number(infoTasa?.tasa) || 0;
+  }
+
+  if (!Number.isFinite(tasa) || tasa <= 0) {
+    alertError("Error", "No se pudo obtener la tasa de cambio oficial.");
+    return;
+  }
+
+  const costoBs = costoMoEx * tasa;
   localStorage.setItem("costoMoEx", costoMoEx);
+  localStorage.setItem("costo", costoBs);
+  localStorage.setItem("hora", 1);
+
   validarPrecioHora();
   traerHoraCosto();
+
+  const modalPrecio = bootstrap.Modal.getInstance(
+    document.getElementById("modal-agregar-precio-hora"),
+  );
+  modalPrecio?.hide();
 };
 
-// para traerme la hora y su costo
 const traerHoraCosto = async () => {
-  let storedHora = localStorage.getItem("hora");
-  let storedCosto = localStorage.getItem("costo");
-  let storedCostoME = localStorage.getItem("costoMoEx");
-
-  btnGuardarCH.classList.remove("d-none");
-
-  horas.innerText = storedHora;
-  costoHoras.innerText = storedCosto;
-
-  costoHorasMoEx.innerText = storedCostoME;
-  if (storedHora != null) {
-    // agrego el texto del p (en este caso las horas) al valor del input
-    iHS.value = storedHora;
-    iHME.value = storedHora;
-  } else if (storedHora === null) {
-    localStorage.setItem("hora", 0);
-    horas.innerText = 0;
-    iHS.value = 0;
+  // Migración: antes se guardaba el total USD para una base de horas.
+  // Ahora costoMoEx representa USD por hora.
+  const horaGuardada = Number(localStorage.getItem("hora"));
+  const costoGuardadoME = Number(localStorage.getItem("costoMoEx"));
+  if (horaGuardada > 1 && costoGuardadoME > 0) {
+    localStorage.setItem("costoMoEx", costoGuardadoME / horaGuardada);
+    localStorage.setItem("hora", 1);
   }
 
-  if (storedCosto != null) {
-    // agrego el texto del p (en este caso el costo de las horas) al valor del input
-    iCS.value = storedCosto;
-  } else if (storedCosto === null) {
-    localStorage.setItem("costo", 0);
-    costoHoras.innerText = 0;
-    iCS.value = 0;
+  let storedCostoME = Number(localStorage.getItem("costoMoEx")) || 0;
+  let storedDolar = tasaGuardada();
+
+  if (!storedDolar || storedDolar <= 0) {
+    const infoTasa = await valorDolar();
+    storedDolar = Number(infoTasa?.tasa) || 0;
   }
 
-  if (storedCostoME != null) {
-    // agrego el texto del p (en este caso el costo de las horas) al valor del input
-    iCME.value = storedCostoME;
-  } else if (storedCostoME === null) {
-    localStorage.setItem("costoMoEx", 0);
-    costoHorasMoEx.innerText = 0;
-    iCME.value = 0;
-  }
+  const storedCosto = storedCostoME * storedDolar;
 
-  const precioBase = iCME.value.trim() !== "" ? iCME : iCS;
-  precioBase.dispatchEvent(new Event("input", { bubbles: true }));
+  if (btnGuardarCH) btnGuardarCH.classList.remove("d-none");
+  if (costoHoras) costoHoras.innerText = storedCosto.toFixed(2);
+  if (costoHorasMoEx) costoHorasMoEx.innerText = storedCostoME.toFixed(2);
+  if (iCME) iCME.value = storedCostoME > 0 ? storedCostoME.toFixed(2) : "";
+
+  const tasaPrecioHora = document.getElementById("tasaPrecioHora");
+  const equivalenteBsHora = document.getElementById("equivalenteBsHora");
+  if (tasaPrecioHora) {
+    tasaPrecioHora.innerText = storedDolar > 0 ? storedDolar.toFixed(2) : "—";
+  }
+  if (equivalenteBsHora) {
+    equivalenteBsHora.innerText = storedCosto > 0 ? storedCosto.toFixed(2) : "—";
+  }
 };
 
 const validarPrecioHora = () => {
-  const precioHora = localStorage.getItem("costo");
-  const Hora = localStorage.getItem("hora");
+  const costoME = Number(localStorage.getItem("costoMoEx")) || 0;
 
-  if (
-    !precioHora ||
-    precioHora.trim() === "" ||
-    precioHora == 0 ||
-    !Hora ||
-    Hora.trim() === "" ||
-    Hora == 0
-  ) {
-    // No hay precio guardado
-    alertaNoHayPrecioH.style.display = "block";
-    btnAgregar.style.display = "none";
+  if (costoME <= 0) {
+    if (alertaNoHayPrecioH) alertaNoHayPrecioH.style.display = "block";
+    if (btnAgregar) btnAgregar.style.display = "none";
   } else {
-    // Sí hay precio guardado
-    alertaNoHayPrecioH.style.display = "none";
-    btnAgregar.style.display = "inline-block";
+    if (alertaNoHayPrecioH) alertaNoHayPrecioH.style.display = "none";
+    if (btnAgregar) btnAgregar.style.display = "inline-block";
   }
 };
 
@@ -923,16 +927,20 @@ const readHosp = async () => {
             }
           }
 
-          const horasBase = Number(localStorage.getItem("hora"));
-          const tarifaHora = Number(localStorage.getItem("costo")) / horasBase;
-          const tarifaHoraME = Number(localStorage.getItem("costoMoEx")) / horasBase;
+          const tarifaHoraME = Number(localStorage.getItem("costoMoEx"));
+          let tasaHosp = tasaGuardada();
+          if (!tasaHosp || tasaHosp <= 0) {
+            const infoTasa = await valorDolar();
+            tasaHosp = Number(infoTasa?.tasa) || 0;
+          }
+          const tarifaHora = tarifaHoraME * tasaHosp;
           if (
             !Number.isFinite(tarifaHora) ||
             tarifaHora <= 0 ||
             !Number.isFinite(tarifaHoraME) ||
             tarifaHoraME <= 0
           ) {
-            throw new Error("Configure tarifas horarias válidas antes de cerrar la hospitalización.");
+            throw new Error("Configure la tarifa por hora en USD antes de cerrar la hospitalización.");
           }
 
           const tarifaHoraField = document.querySelector("#tarifaHora");
@@ -1666,6 +1674,10 @@ formCostoHoras.addEventListener("submit", function (e) {
   e.preventDefault();
   enviarHoraCosto();
 });
+
+document
+  .getElementById("modal-agregar-precio-hora")
+  ?.addEventListener("shown.bs.modal", traerHoraCosto);
 
 //guardar paciente
 

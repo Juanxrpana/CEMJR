@@ -910,8 +910,31 @@ class ModeloHospitalizacion extends ModelBase
             }
 
             $horas = $segundos / 3600;
-            $monto = round($horas * $this->getTarifaHora(), 2);
-            $montoME = round($horas * $this->getTarifaHoraME(), 2);
+
+            $tasa = (float)tasaCambioActual();
+            if (!is_finite($tasa) || $tasa <= 0) {
+                // Si la sesión/API no tienen tasa, usamos la relación entre
+                // las tarifas que el usuario ya configuró (Bs / USD).
+                $tarifaBsFallback = (float)$this->getTarifaHora();
+                $tarifaMEFallback = (float)$this->getTarifaHoraME();
+                if ($tarifaBsFallback > 0 && $tarifaMEFallback > 0) {
+                    $tasa = $tarifaBsFallback / $tarifaMEFallback;
+                    error_log('Tasa de cambio: se usó la tarifa configurada (' . $tasa . ')');
+                }
+            }
+            if (!is_finite($tasa) || $tasa <= 0) {
+                throw new \DomainException("No se pudo obtener una tasa de cambio válida. Recargue la página e intente nuevamente.");
+            }
+
+            $tarifaME = (float)$this->getTarifaHoraME();
+            if (!is_finite($tarifaME) || $tarifaME <= 0) {
+                throw new \DomainException("La tarifa por hora en USD no es válida.");
+            }
+
+            // La tarifa en Bs se deriva de la tarifa USD y la tasa oficial.
+            $tarifaBs = $tarifaME * $tasa;
+            $monto = round($horas * $tarifaBs, 2);
+            $montoME = round($horas * $tarifaME, 2);
 
             $this->setSQL("SELECT COALESCE(SUM(i.precio * ih.cantidad), 0) AS total_insumos
                            FROM insumodehospitalizacion ih
@@ -920,10 +943,6 @@ class ModeloHospitalizacion extends ModelBase
                            WHERE ih.id_hospitalizacion = :id");
             $insumos = $this->search(['id' => $this->getIdH()], false);
             $totalInsumosME = round((float)($insumos['total_insumos'] ?? 0), 2);
-            $tasa = (float)tasaCambioActual();
-            if (!is_finite($tasa) || $tasa <= 0) {
-                throw new \RuntimeException("No se pudo obtener una tasa de cambio válida.");
-            }
 
             $total = round($monto + ($totalInsumosME * $tasa), 2);
             $totalME = round($montoME + $totalInsumosME, 2);
@@ -978,7 +997,7 @@ class ModeloHospitalizacion extends ModelBase
                 }
             }
             // agrega el síntoma 
-            $sintomas = $this->getSintomasId();
+            $sintomas = is_array($this->getSintomasId()) ? $this->getSintomasId() : [];
             foreach ($sintomas as $sintoma) {
                 $sql = "INSERT INTO sintomas_control(id_sintomas, id_control) VALUES (:sintoma,:idControl);";
                 $this->setSQL($sql);

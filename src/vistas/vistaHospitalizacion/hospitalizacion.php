@@ -1,5 +1,30 @@
 <?php require_once './src/vistas/head/head.php'; ?>
 
+<style>
+    /* Formulario de hospitalización: más compacto y legible */
+    #modal-agregar-hospitalizacion .modal-body {
+        padding: 1rem 1.25rem;
+    }
+    #modal-agregar-hospitalizacion .label-custom {
+        margin-top: .75rem;
+        margin-bottom: .3rem;
+        font-weight: 600;
+    }
+    #modal-agregar-hospitalizacion .campo-custom {
+        margin-bottom: .7rem;
+    }
+    #modal-agregar-hospitalizacion .icono-izq {
+        opacity: .55;
+    }
+    #modal-agregar-hospitalizacion .modal-footer {
+        position: sticky;
+        bottom: 0;
+        z-index: 2;
+        background: var(--color-surface);
+        border-top: 1px solid var(--color-border);
+    }
+</style>
+
 <input type="hidden" name="id_usuario" id="id_usuario_session" value="<?= $_SESSION['id_usuario'] ?>">
 
 
@@ -27,18 +52,14 @@
             <div class="d-flex justify-content-end <?= $vistaActiva != 'hospitalizacion' ? 'd-none' : '' ?>">
                 <div class="fondoPH mb-2 color-letras" id="btnPH" title="Se usa para calcular el total al cerrar la hospitalización" data-bs-toggle="modal" data-bs-target="#modal-agregar-precio-hora">
 
-                    <p class="fw-bolder p-0 pt m-0">Costo por Hora</p>
+                    <p class="fw-bolder p-0 pt m-0">Tarifa por hora</p>
                     <div class="d-flex justify-content-center">
-                        <p class="m-0 p-0" id="horasS">0</p>
-                        <p class="m-0 p-0">h.</p>
-                        <p class="m-0 pe-1 fw-bolder">=</p>
+                        <p class="m-0 p-0" id="costoHSMoEx">0</p>
+                        <p class="m-0 p-0">$</p>
                     </div>
                     <div class="d-flex justify-content-center">
                         <p class="m-0 p-0" id="costoHS">0</p>
                         <p class="m-0 p-0">bs</p>
-                        <p class="m-0 p-0 ps-1 pe-1 fw-bolder">o</p>
-                        <p class="m-0 p-0" id="costoHSMoEx">0</p>
-                        <p class="m-0 p-0">$</p>
                     </div>
 
                 </div>

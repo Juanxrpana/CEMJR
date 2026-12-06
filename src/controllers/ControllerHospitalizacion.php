@@ -714,7 +714,6 @@ function enviarAFacturar()
         date_default_timezone_set('America/Caracas');
         $modeloHosp->setIdH(unhashId($_POST['idH'] ?? ''));
         $modeloHosp->setFechaHoraFinal(date("Y-m-d H:i:s"));
-        $modeloHosp->setTarifaHora($_POST['tarifaHora'] ?? '');
         $modeloHosp->setTarifaHoraME($_POST['tarifaHoraME'] ?? '');
         $modeloHosp->setHistorial($_POST['historialEnF'] ?? '');
         $modeloHosp->setSintomasId(isset($_POST["sintomas"]) ? array_map('unhashId', (array)$_POST["sintomas"]) : []);
@@ -741,7 +740,7 @@ function enviarAFacturar()
         http_response_code(409);
         echo json_encode(['ok' => false, 'error' => $e->getMessage()]);
     } catch (\Throwable $e) {
-        error_log('Fallo al procesar el alta médica: ' . $e->getMessage());
+        error_log('Fallo al procesar el alta médica [' . get_class($e) . ']: ' . $e->getMessage());
         http_response_code(500);
         echo json_encode(['ok' => false, 'error' => 'No se pudo procesar el alta médica. Intente nuevamente.']);
     }
