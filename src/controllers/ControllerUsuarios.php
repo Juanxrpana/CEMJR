@@ -24,13 +24,44 @@ function usuariosDatosObjetivo(int $idUsuario): array
 }
 
 /**
- * Impide que un usuario cambie su propio rol o el de un Superadmin.
- * El controlador y el modelo de roles comparten la misma regla.
+ * Lee el rol enviado por POST y lo deshashea.
+ * Devuelve null cuando no se envió rol (edición sin cambio de rol).
  */
-function usuariosValidarCambioRol(int $idObjetivo, ?int $nuevoRol): void
+function usuariosRolDesdePost(): ?int
 {
-    if ($nuevoRol === null) {
-        return;
+    if (!isset($_POST['id_rol']) || $_POST['id_rol'] === '') {
+        return null;
+    }
+
+    if (!is_string($_POST['id_rol'])) {
+        throw new \InvalidArgumentException('El rol seleccionado no es válido.');
+    }
+
+    return (int)unhashId($_POST['id_rol']);
+}
+
+/**
+ * Valida que el rol destino exista, esté activo y que el actor pueda asignarlo.
+ * Solo un Superadmin puede crear o promover a otro Superadmin.
+ * Devuelve el rol actual del objetivo (0 cuando se está creando).
+ */
+function usuariosValidarAsignacionRol(?int $idObjetivo, int $nuevoRol): int
+{
+    if ($nuevoRol <= 0) {
+        throw new \InvalidArgumentException('Debe seleccionar un rol válido.');
+    }
+
+    $modeloRoles = new ModeloRoles();
+    if (!$modeloRoles->rolActivo($nuevoRol)) {
+        throw new \InvalidArgumentException('El rol seleccionado no existe o está inactivo.');
+    }
+
+    if ($modeloRoles->esSuperadmin($nuevoRol) && !$modeloRoles->esSuperadmin((int)($_SESSION['id_rol'] ?? 0))) {
+        throw new \InvalidArgumentException('Solo un Superadmin puede asignar el rol Superadmin.');
+    }
+
+    if ($idObjetivo === null) {
+        return 0;
     }
 
     $datosObjetivo = usuariosDatosObjetivo($idObjetivo);
@@ -40,10 +71,33 @@ function usuariosValidarCambioRol(int $idObjetivo, ?int $nuevoRol): void
         throw new \InvalidArgumentException('No puede modificar su propio rol. Solicite el cambio a otro administrador.');
     }
 
-    $modeloRoles = new ModeloRoles();
     if ($modeloRoles->esSuperadmin($rolActual) && $nuevoRol !== $rolActual) {
         throw new \InvalidArgumentException('El rol de un Superadmin no se puede modificar.');
     }
+
+    return $rolActual;
+}
+
+/**
+ * Impide que un usuario cambie su propio rol o el de un Superadmin.
+ * Devuelve el rol que tenía el objetivo antes del cambio.
+ */
+function usuariosValidarCambioRol(int $idObjetivo, ?int $nuevoRol): int
+{
+    if ($nuevoRol === null) {
+        return (int)(usuariosDatosObjetivo($idObjetivo)['id_rol'] ?? 0);
+    }
+
+    return usuariosValidarAsignacionRol($idObjetivo, $nuevoRol);
+}
+
+/**
+ * Nombre visible del rol para la bitácora.
+ */
+function usuariosNombreRol(int $idRol): string
+{
+    $modeloRoles = new ModeloRoles();
+    return $modeloRoles->nombreRol($idRol);
 }
 
 function usuarios($parametro)
@@ -343,10 +397,8 @@ function editarUsuario()
         }
 
         $idObjetivo = (int)unhashId($_POST["id_usuario"]);
-        $nuevoRol = (isset($_POST['id_rol']) && $_POST['id_rol'] !== '')
-            ? (int)unhashId($_POST['id_rol'])
-            : null;
-        usuariosValidarCambioRol($idObjetivo, $nuevoRol);
+        $nuevoRol = usuariosRolDesdePost();
+        $rolAnterior = usuariosValidarCambioRol($idObjetivo, $nuevoRol);
 
         $modeloUsuarios->setIdUsuario($idObjetivo);
         $modeloUsuarios->setUsuario($_POST["usuario"]);
@@ -362,7 +414,11 @@ function editarUsuario()
 
         if (is_array($edicion) && $edicion[0] === "exito") {
             $modeloBitacora->setTabla("usuario");
-            $modeloBitacora->setActividad("Ha modificado un  usuario");
+            $modeloBitacora->setActividad(sprintf(
+                'Ha modificado un usuario (rol %s -> %s)',
+                usuariosNombreRol($rolAnterior),
+                usuariosNombreRol($nuevoRol ?? $rolAnterior)
+            ));
             $modeloBitacora->setId_usuario($idUsuario);
             $modeloBitacora->insertarBitacora();
             echo json_encode(['ok' => true, 'message' => 'La operación se realizó con éxito', 'data' => $edicion]);
@@ -493,7 +549,12 @@ function registrarAdmin()
         $modeloUsuarios->setUsuario($_POST["usuario"]);
         $modeloUsuarios->setPassword($passwordEncrip);
         $modeloUsuarios->setCorreo($_POST["correo"]);
-        $modeloUsuarios->setIdRol(unhashId($_POST["id_rol"]));
+        $nuevoRol = usuariosRolDesdePost();
+        if ($nuevoRol === null) {
+            throw new \InvalidArgumentException('Debe seleccionar un rol válido.');
+        }
+        usuariosValidarAsignacionRol(null, $nuevoRol);
+        $modeloUsuarios->setIdRol($nuevoRol);
         $modeloUsuarios->setImagen($archivoImagen);
 
         $id_usuario = $modeloUsuarios->agregarUsuario($idUsuario);
@@ -510,7 +571,10 @@ function registrarAdmin()
 
         if (is_array($insercion) && $insercion[0] === "exito") {
             $modeloBitacora->setTabla("usuario");
-            $modeloBitacora->setActividad("Ha insertado un administrador");
+            $modeloBitacora->setActividad(sprintf(
+                'Ha insertado un administrador (rol %s)',
+                usuariosNombreRol($nuevoRol)
+            ));
             $modeloBitacora->setId_usuario($idUsuario);
             $modeloBitacora->insertarBitacora();
             echo json_encode(['ok' => true, 'message' => 'La operación se realizó con éxito']);
@@ -565,10 +629,8 @@ function editarAdministrador()
         }
 
         $idObjetivo = (int)unhashId($_POST["id_usuario"]);
-        $nuevoRol = (isset($_POST['id_rol']) && $_POST['id_rol'] !== '')
-            ? (int)unhashId($_POST['id_rol'])
-            : null;
-        usuariosValidarCambioRol($idObjetivo, $nuevoRol);
+        $nuevoRol = usuariosRolDesdePost();
+        $rolAnterior = usuariosValidarCambioRol($idObjetivo, $nuevoRol);
 
         $modeloUsuarios->setIdUsuario($idObjetivo);
         $modeloUsuarios->setUsuario($_POST["usuario"]);
@@ -583,7 +645,11 @@ function editarAdministrador()
 
         if (is_array($id_usuario) && $id_usuario[0] === "exito") {
             $modeloBitacora->setTabla("usuario");
-            $modeloBitacora->setActividad("Ha modificado un administrador");
+            $modeloBitacora->setActividad(sprintf(
+                'Ha modificado un administrador (rol %s -> %s)',
+                usuariosNombreRol($rolAnterior),
+                usuariosNombreRol($nuevoRol ?? $rolAnterior)
+            ));
             $modeloBitacora->setId_usuario($_POST['id_usuario_bitacora']);
             $modeloBitacora->insertarBitacora();
 

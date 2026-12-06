@@ -338,6 +338,31 @@ class ModeloRoles extends ModelBase
     }
 
     /**
+     * Devuelve el nombre del rol activo o cadena vacía si no existe/está inactivo.
+     * Se usa para validar el rol destino y para la bitácora de cambios.
+     */
+    public function nombreRol($idRol = null): string
+    {
+        $id = (int)($idRol ?? $this->getIdRol());
+        if ($id <= 0) {
+            return '';
+        }
+
+        $this->setSQL("SELECT nombre FROM rol WHERE id_rol = :id_rol AND estado = 'ACT'");
+        $rol = $this->search(['id_rol' => $id], false);
+
+        return !empty($rol) ? trim((string)$rol['nombre']) : '';
+    }
+
+    /**
+     * Indica si el rol existe y está activo.
+     */
+    public function rolActivo($idRol = null): bool
+    {
+        return $this->nombreRol($idRol) !== '';
+    }
+
+    /**
      * Indica si el rol puede administrar la lista negra.
      * Se incluyen Administrador/Admin y Superadmin por nombre, sin depender
      * de ids fijos que puedan variar entre instalaciones.
