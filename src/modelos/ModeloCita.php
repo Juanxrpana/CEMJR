@@ -241,7 +241,7 @@ class ModeloCita extends ModelBase
 		}
 	}
 
-	public function mostrarTodasCitasHoy()
+	public function mostrarTodasCitasHoy($idDoctor = null)
 	{
 		try {
 			$data = ['fecha' => date("Y-m-d")];
@@ -252,11 +252,45 @@ class ModeloCita extends ModelBase
                     ON sm.id_servicioMedico = c.serviciomedico_id_servicioMedico INNER JOIN bd.categoria_servicio cs
                     ON cs.id_categoria = sm.id_categoria INNER JOIN bd.paciente p ON p.id_paciente = c.paciente_id_paciente
                 INNER JOIN bd.personal pe ON pe.id_personal = c.doctor INNER JOIN bd.especialidad e ON e.id_especialidad = pe.id_especialidad
-                WHERE c.fecha  = :fecha AND c.estado IN ("Pendiente", "Realizadas") ORDER BY pe.nombre, c.hora';
+                WHERE c.fecha  = :fecha AND c.estado IN ("Pendiente", "Realizadas")';
+
+			// Si el usuario es doctor, solo se devuelven sus propias citas.
+			if ($idDoctor !== null && (int)$idDoctor > 0) {
+				$sql .= ' AND c.doctor = :id_doctor';
+				$data['id_doctor'] = (int)$idDoctor;
+			}
+
+			$sql .= ' ORDER BY pe.nombre, c.hora';
 			$this->setSQL($sql);
 			return $this->search($data);
 		} catch (\Exception $e) {
 			return $e->getMessage();
+		}
+	}
+
+	/**
+	 * Cuenta las citas de hoy. Si recibe un doctor, solo cuenta las suyas.
+	 * $soloRealizadas = true cuenta unicamente las ya atendidas.
+	 */
+	public function contarCitasHoy($idDoctor = null, $soloRealizadas = false)
+	{
+		try {
+			$data = ['fecha' => date("Y-m-d")];
+			$sql = "SELECT COUNT(*) AS total FROM bd.cita c WHERE c.fecha = :fecha";
+			$sql .= $soloRealizadas
+				? " AND c.estado = 'Realizadas'"
+				: " AND c.estado IN ('Pendiente', 'Realizadas')";
+
+			if ($idDoctor !== null && (int)$idDoctor > 0) {
+				$sql .= " AND c.doctor = :id_doctor";
+				$data['id_doctor'] = (int)$idDoctor;
+			}
+
+			$this->setSQL($sql);
+			$resultado = $this->search($data, false);
+			return (int)($resultado['total'] ?? 0);
+		} catch (\Exception $e) {
+			return 0;
 		}
 	}
 

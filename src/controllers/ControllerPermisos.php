@@ -3,6 +3,8 @@
 use App\modelos\ModeloPermisos;
 use App\modelos\ModeloBitacora;
 use App\modelos\ModeloSanetizarJSON;
+use App\modelos\ModeloInicio;
+use App\config\Cifrado;
 
 function validarCsrfPermisos()
 {
@@ -197,4 +199,49 @@ function eliminar_modulo($datos)
         echo json_encode(['ok' => false, 'error' => $e->getMessage()]);
         exit;
     }
+}
+
+
+/**
+ * Permisos del rol autenticado por JWT, para que la app móvil muestre
+ * únicamente los módulos y acciones habilitados (misma fuente que la web).
+ */
+function permisosApk()
+{
+    if (ob_get_length()) ob_clean();
+    header('Content-Type: application/json; charset=utf-8');
+
+    $idRol = $_SESSION['id_rol'] ?? null;
+    if (empty($idRol)) {
+        http_response_code(403);
+        echo json_encode(Cifrado::cifrarRespuesta([
+            'ok' => false,
+            'error' => 'Sesión sin rol asignado.',
+        ]));
+        exit;
+    }
+
+    $modelo = new ModeloPermisos();
+    $modelo->setIdRol((string)$idRol);
+
+    // Mismo criterio que la web (ModeloInicio::comprobarCargo): es doctor
+    // quien tiene un registro de personal con especialidad asignada.
+    $esDoctor = false;
+    if (!empty($_SESSION['id_personal'])) {
+        $inicio = new ModeloInicio();
+        $inicio->setIdPersonal((int)$_SESSION['id_personal']);
+        $esDoctor = (int)$inicio->comprobarCargo() === 1;
+    }
+
+    echo json_encode(Cifrado::cifrarRespuesta([
+        'ok' => true,
+        'modulos' => $modelo->mapaPermisos(),
+        'usuario' => [
+            'nombre' => $_SESSION['nombre'] ?? null,
+            'apellido' => $_SESSION['apellido'] ?? null,
+            'rol' => $_SESSION['rol'] ?? null,
+            'es_doctor' => $esDoctor,
+        ],
+    ]));
+    exit;
 }

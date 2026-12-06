@@ -6,6 +6,8 @@ use App\modelos\ModeloServicios;
 use App\modelos\ModeloDoctores;
 use App\modelos\ModeloPacientes;
 use App\modelos\ModeloPermisos;
+use App\modelos\ModeloInicio;
+use App\modelos\ModeloHospitalizacion;
 use App\modelos\ModeloSanetizarJSON;
 use App\config\Cifrado;
 
@@ -640,10 +642,64 @@ function citasHoyCompletasApk()
 		$cita = new ModeloCita();
 		$sanitizador = new ModeloSanetizarJSON();
 
+		// Si el usuario autenticado es doctor (mismo criterio que la web),
+		// solo se le entregan las citas de su propia agenda.
+		$idDoctor = null;
+		if (!empty($_SESSION['id_personal'])) {
+			$inicio = new ModeloInicio();
+			$inicio->setIdPersonal((int)$_SESSION['id_personal']);
+			if ((int)$inicio->comprobarCargo() === 1) {
+				$idDoctor = (int)$_SESSION['id_personal'];
+			}
+		}
+
 		$sanitizador->setHashKeys(['id_cita', 'id_categoria', 'id_paciente']);
-		$resultado = $sanitizador->sanitizeRecursive($cita->mostrarTodasCitasHoy());
+		$resultado = $sanitizador->sanitizeRecursive($cita->mostrarTodasCitasHoy($idDoctor));
 
 		echo json_encode(Cifrado::cifrarRespuesta($resultado));
+	} catch (\Throwable $e) {
+		http_response_code(500);
+		echo json_encode(Cifrado::cifrarRespuesta([
+			"ok" => false,
+			"error" => "Error interno en el servidor: " . $e->getMessage()
+		]));
+	}
+	exit;
+}
+
+/**
+ * Resumen del panel de inicio para la app. Si el usuario es doctor,
+ * todas las cifras se limitan a su propia agenda y sus pacientes.
+ */
+function resumenApk()
+{
+	if (ob_get_length()) ob_clean();
+	header("Content-Type: application/json; charset=UTF-8");
+	header("Access-Control-Allow-Origin: *");
+	date_default_timezone_set('America/Caracas');
+
+	try {
+		$idDoctor = null;
+		if (!empty($_SESSION['id_personal'])) {
+			$inicio = new ModeloInicio();
+			$inicio->setIdPersonal((int)$_SESSION['id_personal']);
+			if ((int)$inicio->comprobarCargo() === 1) {
+				$idDoctor = (int)$_SESSION['id_personal'];
+			}
+		}
+
+		$cita = new ModeloCita();
+		$hospitalizacion = new ModeloHospitalizacion();
+
+		echo json_encode(Cifrado::cifrarRespuesta([
+			'ok' => true,
+			'es_doctor' => $idDoctor !== null,
+			'data' => [
+				'citas_hoy' => $cita->contarCitasHoy($idDoctor),
+				'atendidos' => $cita->contarCitasHoy($idDoctor, true),
+				'recuperados' => $hospitalizacion->contarAltasHoy(date('Y-m-d'), $idDoctor),
+			],
+		]));
 	} catch (\Throwable $e) {
 		http_response_code(500);
 		echo json_encode(Cifrado::cifrarRespuesta([

@@ -82,12 +82,17 @@ class ModeloHospitalizacion extends ModelBase
         }
     }
 
-    public function contarAltasHoy($fecha)
+    public function contarAltasHoy($fecha, $idDoctor = null)
     {
         try {
+            $data = ['fecha' => $fecha];
             $sql = "SELECT COUNT(*) AS total FROM hospitalizacion WHERE estado = 'Realizada' AND DATE(fecha_hora_final) = :fecha";
+            if ($idDoctor !== null && (int)$idDoctor > 0) {
+                $sql .= " AND personal_id_personal = :id_doctor";
+                $data['id_doctor'] = (int)$idDoctor;
+            }
             $this->setSQL($sql);
-            $result = $this->search(['fecha' => $fecha], false);
+            $result = $this->search($data, false);
             return (int)($result['total'] ?? 0);
         } catch (\Exception $e) {
             return 0;
