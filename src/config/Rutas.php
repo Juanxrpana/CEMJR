@@ -82,8 +82,8 @@ class Rutas
             exit;
         }
 
-        $this->controlador = ucfirst($this->partes[0]);
-        $metodo = $this->partes[1];
+        $this->controlador = ucfirst($this->partes[0] ?? '');
+        $metodo = $this->partes[1] ?? '';
         $parametro = "";
         // La administración de permisos forma parte del módulo Roles.
         $modulo = $this->controlador === 'Permisos' ? 'Roles' : $this->controlador;

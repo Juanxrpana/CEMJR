@@ -39,81 +39,188 @@ addEventListener("DOMContentLoaded", function () {
     enlace.remove();
   };
 
-  // buscar en la tabla
-  document.getElementById("buscarBD").addEventListener("input", function () {
-    const textMayuscl = this.value.toUpperCase();
-    const trs = document.querySelectorAll("#datosTable tr");
+  const formatearTamano = (bytes) => {
+    const valor = Number(bytes) || 0;
+    if (valor < 1024) return `${valor} B`;
+    if (valor < 1024 * 1024) return `${(valor / 1024).toFixed(1)} KB`;
+    return `${(valor / 1024 / 1024).toFixed(1)} MB`;
+  };
 
-    trs.forEach((tr) => {
-      // nombre de la celda
-      const valor = tr.cells[0].textContent.toUpperCase();
-      tr.style.display = valor.includes(textMayuscl) ? "" : "none";
+  const nombreAmigable = (nombre) =>
+    String(nombre ?? "")
+      .replace("full_", "")
+      .replace("diff_", "")
+      .replace("inc_", "")
+      .replace("bd-", "Copia del ")
+      .replace(/^importado_\d{8}_\d{6}_/, "");
+
+  const renderTablaRespaldos = (selector, items, origen) => {
+    const tbody = document.querySelector(selector);
+    if (!tbody) return;
+
+    if (!Array.isArray(items) || items.length === 0) {
+      tbody.innerHTML =
+        "<tr><td colspan='2' class='text-center text-muted'>No hay respaldos disponibles</td></tr>";
+      return;
+    }
+
+    tbody.innerHTML = items
+      .map((item) => {
+        const nombre = String(item.nombre || item.archivo || "");
+        const archivo = String(item.archivo || item.nombre || "");
+        const checksum = item.checksum
+          ? " · <span class='text-success'>SHA-256</span>"
+          : "";
+
+        return `<tr>
+              <td>
+                <strong>${escapeHtml(nombreAmigable(nombre))}</strong>
+                <div class="small text-muted">${escapeHtml(item.fecha || "")} · ${formatearTamano(item.tamano)}${checksum}</div>
+              </td>
+              <td>
+                <button data-origen="${origen}" data-archivo="${escapeHtml(archivo)}"
+                  class="restaurarBDatos seleccionar rounded-5 p-2 btn btn-modals btnrestablecer"
+                  type="button">Restaurar</button>
+              </td>
+            </tr>`;
+      })
+      .join("");
+
+    tbody.querySelectorAll(".restaurarBDatos").forEach((boton) => {
+      boton.addEventListener("click", function () {
+        const origenBoton = this.getAttribute("data-origen");
+        const archivoBoton = this.getAttribute("data-archivo");
+        modalBaseDatos.hide();
+        alertConfirm(
+          "¿Desea restaurar este respaldo? La base actual será reemplazada.",
+          restaurarRespaldo,
+          [origenBoton, archivoBoton],
+        );
+      });
     });
-  });
+  };
 
-  // Lista los respaldos locales disponibles para restaurar.
-  const bajarBdsNube = async () => {
+  const cargarRespaldos = async () => {
     try {
-      const resultadoConsulBd = await executePetition(
-        url + "/bajarBdsNube/",
-        "GET",
-      );
-
-      // El modelo devuelve un array. Se tolera también una respuesta
-      // antigua con "noExisteRespaldos" para no romper la vista.
-      const respaldos = Array.isArray(resultadoConsulBd)
-        ? resultadoConsulBd
-        : Array.isArray(resultadoConsulBd?.respaldos)
-          ? resultadoConsulBd.respaldos
-          : [];
-
-      if (respaldos.length === 0) {
-        document.querySelector("#datosTable").innerHTML =
-          "<tr><td colspan='2' class='text-center text-muted'>No existen copias de seguridad disponibles</td></tr>";
+      if (!document.querySelector("#datosTableVps")) {
+        alertError(
+          "Error",
+          "La vista de mantenimiento está desactualizada. Recargue con Ctrl + F5.",
+        );
         return;
       }
 
-      let html = "";
+      const resultado = await executePetition(
+        url + "/listarRespaldosMantenimiento/",
+        "GET",
+      );
 
-      respaldos.forEach((res) => {
-        const nombre = String(res);
-        // Limpieza visual: reemplazamos los prefijos internos por algo
-        // entendible para el usuario.
-        const nombreAmigable = nombre
-          .replace("full_", "")
-          .replace("diff_", "")
-          .replace("inc_", "")
-          .replace("bd-", "Copia del ");
+      if (!resultado || resultado.ok !== true) {
+        throw new Error(
+          resultado?.error || "No se pudieron listar los respaldos.",
+        );
+      }
 
-        html += `   <tr>
-                                <td><strong>${escapeHtml(nombreAmigable)}</strong></td>
-                                <td>
-                                    <button data-base-datos="${escapeHtml(nombre)}" class="restaurarBDatos seleccionar rounded-5 p-2 btn btn-modals btnrestablecer" type="button">Seleccionar</button>
-                                </td>
-                            </tr>`;
-      });
-
-      document.querySelector("#datosTable").innerHTML = html;
-
-      document.querySelectorAll(".restaurarBDatos").forEach((BD) => {
-        BD.addEventListener("click", function () {
-          const bd = this.getAttribute("data-base-datos");
-          modalBaseDatos.hide();
-          alertConfirm("¿Desea restaurar la base de datos?", restaurarRespaldo, bd);
-        });
-      });
+      renderTablaRespaldos("#datosTableVps", resultado.vps, "vps");
+      renderTablaRespaldos("#datosTableNube", resultado.nube, "nube");
+      renderTablaRespaldos(
+        "#datosTableImportados",
+        resultado.importados,
+        "importado",
+      );
     } catch (error) {
       alertError("Error", error?.message || String(error));
     }
   };
 
+  // buscar en las tres tablas
+  document.getElementById("buscarBD").addEventListener("input", function () {
+    const texto = this.value.toUpperCase();
+    document
+      .querySelectorAll(
+        "#datosTableVps tr, #datosTableNube tr, #datosTableImportados tr",
+      )
+      .forEach((tr) => {
+        const valor = (tr.cells[0]?.textContent || "").toUpperCase();
+        tr.style.display = valor.includes(texto) ? "" : "none";
+      });
+  });
+
+  // Pestañas VPS / Nube / Importados
+  const panelesRespaldos = {
+    vps: "#panelRespaldosVps",
+    nube: "#panelRespaldosNube",
+    importados: "#panelRespaldosImportados",
+  };
+
+  document.querySelectorAll("#tabsRespaldos [data-origen]").forEach((tab) => {
+    tab.addEventListener("click", function () {
+      const origen = this.getAttribute("data-origen");
+
+      document
+        .querySelectorAll("#tabsRespaldos [data-origen]")
+        .forEach((t) => t.classList.remove("active"));
+      this.classList.add("active");
+
+      Object.entries(panelesRespaldos).forEach(([clave, selector]) => {
+        document
+          .querySelector(selector)
+          ?.classList.toggle("d-none", clave !== origen);
+      });
+    });
+  });
+
+  // Subida de un respaldo desde el PC
+  const MAX_UPLOAD =
+    Number(
+      document.querySelector("#formSubirRespaldo")?.dataset.maxBytes,
+    ) || 256 * 1024 * 1024;
+
+  document
+    .querySelector("#formSubirRespaldo")
+    ?.addEventListener("submit", async function (evento) {
+      evento.preventDefault();
+
+      const input = this.querySelector('input[type="file"]');
+      const archivo = input?.files?.[0];
+
+      if (!archivo) {
+        alertError("Error", "Seleccione un archivo .zip o .sql.gz.");
+        return;
+      }
+
+      if (archivo.size > MAX_UPLOAD) {
+        alertError("Error", "El archivo supera el máximo permitido (256 MB).");
+        return;
+      }
+
+      try {
+        const datos = new FormData(this);
+        const respuesta = await executePetition(
+          url + "/subirRespaldo/",
+          "POST",
+          datos,
+        );
+
+        if (!respuesta?.ok) {
+          throw new Error(respuesta?.error || "No se pudo subir el respaldo.");
+        }
+
+        alertSuccess(respuesta.message || "Respaldo subido correctamente.");
+        this.reset();
+        await cargarRespaldos();
+      } catch (error) {
+        alertError("Error", error?.message || String(error));
+      }
+    });
+
   // Se registra una sola vez, no cada vez que se abre el modal.
   document.getElementById("btnRestaurar").addEventListener("click", function () {
     modalBaseDatos.hide();
     alertConfirm(
-      "¿Desea restaurar la copia de seguridad más reciente?",
+      "¿Desea restaurar la copia de seguridad más reciente del VPS?",
       restaurarRespaldo,
-      "nohay",
+      ["vps", "nohay"],
     );
   });
 
@@ -156,7 +263,7 @@ addEventListener("DOMContentLoaded", function () {
         modalVerif.hide();
         alertConfirm("¿Desea descargar la base de datos?", generarResp);
       } else if (tipoBtn === "modalRestablecerBD") {
-        await bajarBdsNube();
+        await cargarRespaldos();
         // abre el modal de Bootstrap
         modalBaseDatos.show();
         modalVerif.hide();
@@ -214,18 +321,34 @@ addEventListener("DOMContentLoaded", function () {
   };
 
   let semaforoTres = 0;
-  async function restaurarRespaldo(DB) {
+  async function restaurarRespaldo(datos) {
     if (semaforoTres === 1) return;
+
+    let origen = "vps";
+    let archivo = "nohay";
+
+    if (Array.isArray(datos)) {
+      origen = datos[0] || "vps";
+      archivo = datos[1] || "nohay";
+    } else if (typeof datos === "string" && datos !== "") {
+      archivo = datos;
+    }
+
+    let endpoint = url + "/restaurarRespaldo/";
+    if (origen === "nube") {
+      endpoint = url + "/restaurarRespaldoNube/";
+    } else if (origen === "importado") {
+      endpoint = url + "/restaurarRespaldoImportado/";
+    }
 
     semaforoTres = 1;
     document.querySelector("#loaderModal").classList.add("desvanecimiento");
 
     try {
-      const destino = DB ? encodeURIComponent(DB) : "nohay";
       const data = new FormData();
 
       const resp = await executePetition(
-        url + "/restaurarRespaldo/" + destino,
+        endpoint + encodeURIComponent(archivo),
         "POST",
         data,
       );
@@ -233,6 +356,7 @@ addEventListener("DOMContentLoaded", function () {
       if (resp && resp.ok) {
         alertSuccess(resp.message || "La base de datos se restauró con éxito.");
         modalBaseDatos.hide();
+        await cargarRespaldos();
       } else {
         throw new Error(
           resp?.error || "No se pudo restaurar la base de datos.",

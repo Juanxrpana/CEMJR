@@ -3,6 +3,7 @@
 use App\modelos\ModeloBitacora;
 use App\modelos\ModeloMantenimiento;
 use App\modelos\ModeloPermisos;
+use App\modelos\ModeloRoles;
 
 require_once __DIR__ . '/../config/config.php';
 
@@ -26,6 +27,223 @@ function mantenimientoValidarCsrf()
 		http_response_code(403);
 		echo json_encode(['ok' => false, 'error' => 'Token CSRF inválido. Recargue la página e intente de nuevo.']);
 		exit;
+	}
+}
+
+/** Solo un Superadmin puede listar/restaurar respaldos sensibles. */
+function mantenimientoEsSuperadmin(): bool
+{
+	if (empty($_SESSION['id_rol'])) {
+		return false;
+	}
+
+	$modeloRoles = new ModeloRoles();
+	return $modeloRoles->esSuperadmin((int)$_SESSION['id_rol']);
+}
+
+function mantenimientoValidarRestauracion(): void
+{
+	if (empty($_SESSION['validarPBD']) || !mantenimientoEsSuperadmin()) {
+		http_response_code(403);
+		echo json_encode([
+			'ok'    => false,
+			'error' => 'Solo un Superadmin puede listar, subir o restaurar respaldos.',
+		]);
+		exit;
+	}
+}
+
+function listarRespaldosMantenimiento()
+{
+	if (session_status() !== PHP_SESSION_ACTIVE) {
+		session_start();
+	}
+
+	mantenimientoValidarRestauracion();
+
+	$backupRuta = BACKUP_DIR_COS . DIRECTORY_SEPARATOR;
+	if (!is_dir($backupRuta)) {
+		mkdir($backupRuta, 0777, true);
+	}
+
+	$modeloMantenimiento = new ModeloMantenimiento();
+
+	echo json_encode([
+		'ok'        => true,
+		'vps'       => $modeloMantenimiento->listarRespaldosLocales($backupRuta),
+		'nube'      => $modeloMantenimiento->listarRespaldosNube(),
+		'importados'=> $modeloMantenimiento->listarRespaldosImportados($backupRuta),
+	]);
+}
+
+function subirRespaldo()
+{
+	try {
+		if (session_status() !== PHP_SESSION_ACTIVE) {
+			session_start();
+		}
+
+		mantenimientoValidarRestauracion();
+		mantenimientoValidarCsrf();
+
+		if (!isset($_FILES['archivo']) || !is_array($_FILES['archivo'])) {
+			http_response_code(409);
+			echo json_encode(['ok' => false, 'error' => 'No se recibió ningún archivo.']);
+			exit;
+		}
+
+		$archivo = $_FILES['archivo'];
+
+		if (($archivo['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+			$mensaje = match ((int)($archivo['error'] ?? UPLOAD_ERR_NO_FILE)) {
+				UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE => 'El archivo supera el límite configurado en el servidor.',
+				UPLOAD_ERR_PARTIAL => 'La subida se interrumpió. Intente nuevamente.',
+				UPLOAD_ERR_NO_FILE => 'No seleccionó ningún archivo.',
+				default => 'No se pudo recibir el archivo.',
+			};
+			http_response_code(409);
+			echo json_encode(['ok' => false, 'error' => $mensaje]);
+			exit;
+		}
+
+		if ((int)($archivo['size'] ?? 0) <= 0) {
+			http_response_code(409);
+			echo json_encode(['ok' => false, 'error' => 'El archivo está vacío.']);
+			exit;
+		}
+
+		if ((int)$archivo['size'] > BACKUP_UPLOAD_MAX_BYTES) {
+			$maxMb = (int)round(BACKUP_UPLOAD_MAX_BYTES / 1024 / 1024);
+			http_response_code(409);
+			echo json_encode([
+				'ok'    => false,
+				'error' => "El archivo supera el máximo permitido ({$maxMb} MB).",
+			]);
+			exit;
+		}
+
+		$backupRuta = BACKUP_DIR_COS . DIRECTORY_SEPARATOR;
+		if (!is_dir($backupRuta)) {
+			mkdir($backupRuta, 0777, true);
+		}
+
+		$modeloMantenimiento = new ModeloMantenimiento();
+		$resultado = $modeloMantenimiento->guardarRespaldoImportado(
+			$backupRuta,
+			(string)$archivo['tmp_name'],
+			(string)$archivo['name']
+		);
+
+		if (empty($resultado['ok'])) {
+			http_response_code(409);
+			echo json_encode(['ok' => false, 'error' => $resultado['error'] ?? 'No se pudo guardar el respaldo.']);
+			exit;
+		}
+
+		$bitacora = new ModeloBitacora();
+		$bitacora->setId_usuario((int)($_SESSION['id_usuario'] ?? 0));
+		$bitacora->setTabla('mantenimiento');
+		$bitacora->setActividad('Subió el respaldo ' . $resultado['nombre']);
+		$bitacora->insertarBitacora();
+
+		echo json_encode([
+			'ok'     => true,
+			'message'=> 'Respaldo subido correctamente.',
+			'data'   => $resultado,
+		]);
+	} catch (\Throwable $e) {
+		error_log('subirRespaldo: ' . get_class($e) . ' - ' . $e->getMessage());
+		http_response_code(409);
+		echo json_encode(['ok' => false, 'error' => 'No se pudo subir el respaldo.']);
+	}
+}
+
+function restaurarRespaldoNube($parametro)
+{
+	try {
+		if (session_status() !== PHP_SESSION_ACTIVE) {
+			session_start();
+		}
+
+		mantenimientoValidarRestauracion();
+		mantenimientoValidarCsrf();
+
+		$nombre = basename((string)($parametro[0] ?? ''));
+		if ($nombre === '') {
+			http_response_code(409);
+			echo json_encode(['ok' => false, 'error' => 'No se indicó el respaldo de la nube.']);
+			exit;
+		}
+
+		$backupRuta = BACKUP_DIR_COS . DIRECTORY_SEPARATOR;
+		$modeloMantenimiento = new ModeloMantenimiento();
+		$resultado = $modeloMantenimiento->restaurarDesdeNube($backupRuta, $nombre);
+
+		if (strpos($resultado, 'exitosa') !== false) {
+			$bitacora = new ModeloBitacora();
+			$bitacora->setId_usuario((int)($_SESSION['id_usuario'] ?? 0));
+			$bitacora->setTabla('mantenimiento');
+			$bitacora->setActividad('Restauró la base desde la nube (' . $nombre . ')');
+			$bitacora->insertarBitacora();
+
+			echo json_encode(['ok' => true, 'message' => $resultado]);
+			exit;
+		}
+
+		http_response_code(409);
+		echo json_encode(['ok' => false, 'error' => $resultado]);
+	} catch (\Throwable $e) {
+		error_log('restaurarRespaldoNube: ' . get_class($e) . ' - ' . $e->getMessage());
+		http_response_code(409);
+		echo json_encode(['ok' => false, 'error' => 'No se pudo restaurar el respaldo de la nube.']);
+	}
+}
+
+function restaurarRespaldoImportado($parametro)
+{
+	try {
+		if (session_status() !== PHP_SESSION_ACTIVE) {
+			session_start();
+		}
+
+		mantenimientoValidarRestauracion();
+		mantenimientoValidarCsrf();
+
+		$nombre = basename(str_replace('\\', '/', (string)($parametro[0] ?? '')));
+		if ($nombre === '') {
+			http_response_code(409);
+			echo json_encode(['ok' => false, 'error' => 'No se indicó el respaldo importado.']);
+			exit;
+		}
+
+		$importados = rtrim(BACKUP_DIR_COS, '\\/') . DIRECTORY_SEPARATOR . 'importados';
+		$ruta = $importados . DIRECTORY_SEPARATOR . $nombre;
+		if (!is_file($ruta)) {
+			http_response_code(409);
+			echo json_encode(['ok' => false, 'error' => 'El respaldo importado no existe.']);
+			exit;
+		}
+
+		$modeloMantenimiento = new ModeloMantenimiento();
+		$resultado = $modeloMantenimiento->restaurarBackup($importados . DIRECTORY_SEPARATOR, $nombre);
+
+		if (strpos($resultado, 'exitosa') !== false) {
+			$bitacora = new ModeloBitacora();
+			$bitacora->setId_usuario((int)($_SESSION['id_usuario'] ?? 0));
+			$bitacora->setTabla('mantenimiento');
+			$bitacora->setActividad('Restauró un respaldo importado (' . $nombre . ')');
+			$bitacora->insertarBitacora();
+
+			echo json_encode(['ok' => true, 'message' => $resultado]);
+			exit;
+		}
+
+		http_response_code(409);
+		echo json_encode(['ok' => false, 'error' => $resultado]);
+	} catch (\Throwable $e) {
+		error_log('restaurarRespaldoImportado: ' . get_class($e) . ' - ' . $e->getMessage());
+		http_response_code(409);
+		echo json_encode(['ok' => false, 'error' => 'No se pudo restaurar el respaldo importado.']);
 	}
 }
 
@@ -215,11 +433,7 @@ function restaurarRespaldo($parametro)
 			session_start();
 		}
 
-		if (empty($_SESSION["validarPBD"])) {
-			http_response_code(409);
-			echo json_encode(['ok' => false, 'error' => "Error, no tiene permiso para ejecutar la restauración."]);
-			exit;
-		}
+		mantenimientoValidarRestauracion();
 
 		mantenimientoValidarCsrf();
 
@@ -233,47 +447,23 @@ function restaurarRespaldo($parametro)
 
 		// Si el JS envió un archivo específico a restaurar
 		if (isset($parametro[0]) && $parametro[0] != "nohay") {
-			$archivoSujeto = basename(str_replace('\\', '/', $parametro[0]));
-
-			// Si el nombre ya trae el .zip desde el JS, no se lo duplicamos
-			if (strpos($archivoSujeto, '.zip') !== false) {
-				$nombreBd = $backupRuta . $archivoSujeto;
-				$nombreZip = $archivoSujeto;
-			} else {
-				$nombreBd = $backupRuta . $archivoSujeto . ".zip";
-				$nombreZip = $archivoSujeto . ".zip";
-			}
+			$nombreZip = basename(str_replace('\\', '/', $parametro[0]));
 		} else {
-			// Si no envió nada ("nohay"), buscamos de forma automática el
-			// respaldo completo más reciente.
-			$archivosZip = glob($backupRuta . "full_*.zip");
-
-			if (empty($archivosZip)) {
-				$archivosZip = glob($backupRuta . "bd-*.zip");
-			}
-
-			// Compatibilidad con respaldos antiguos o con otro prefijo
-			if (empty($archivosZip)) {
-				$archivosZip = glob($backupRuta . "*.zip");
-			}
-
-			if (!empty($archivosZip)) {
-				// Ordenar por fecha de modificación (Más reciente primero)
-				usort($archivosZip, function ($a, $b) {
-					return filemtime($b) - filemtime($a);
-				});
-				$nombreZip = basename($archivosZip[0]);
-				$nombreBd = $archivosZip[0];
-			} else {
+			// Si no envió nada ("nohay"), restauramos el respaldo más reciente
+			// de los que están en el VPS (ZIP o set .sql.gz).
+			$respaldos = $modeloMantenimiento->listarRespaldosLocales($backupRuta);
+			if (empty($respaldos)) {
 				echo json_encode(['ok' => false, 'error' => "No se encontró ningún archivo de respaldo en la máquina local."]);
 				exit;
 			}
+
+			$nombreZip = $respaldos[0]['nombre'];
 		}
 
 		$id_usuario = $_SESSION["id_usuario"];
 
 		// Ejecutamos la restauración local
-		$result = $modeloMantenimiento->restaurarBackup($backupRuta, $nombreBd);
+		$result = $modeloMantenimiento->restaurarBackup($backupRuta, $nombreZip);
 
 		// Validamos si el modelo retornó un mensaje exitoso o un error string
 		if (strpos($result, 'exitosa') !== false) {

@@ -705,16 +705,420 @@ class ModeloMantenimiento extends ModelBase
 		return "Ocurrió un error al descargar los respaldos.";
 	}
 
+	/** Remoto de rclone usado por Mantenimiento (backups CEMJR). */
+	private function getRcloneRepositorio(): string
+	{
+		$remoto = trim((string)($_ENV['RCLONE_REMOTE'] ?? getenv('RCLONE_REMOTE') ?? ''));
+		$ruta = trim((string)(
+			$_ENV['RCLONE_BD_PATH']
+			?? getenv('RCLONE_BD_PATH')
+			?? $_ENV['RCLONE_BACKUP_PATH']
+			?? getenv('RCLONE_BACKUP_PATH')
+			?? 'midi/db'
+		));
+
+		if ($remoto === '') {
+			$remoto = 'midi-crypt';
+		}
+
+		// Normaliza "remote:/ruta" y "remote:ruta" al mismo formato.
+		if (strpos($remoto, ':') !== false) {
+			[$nombreRemoto, $rutaRemoto] = explode(':', $remoto, 2);
+			return rtrim($nombreRemoto, ':') . ':' . ltrim($rutaRemoto, '/');
+		}
+
+		return rtrim($remoto, ':') . ':' . ltrim($ruta, '/');
+	}
+
+	private function getDirectorioImportados(string $backupRuta): string
+	{
+		$dir = rtrim($backupRuta, '\\/') . DIRECTORY_SEPARATOR . 'importados';
+		if (!is_dir($dir) && !mkdir($dir, 0777, true) && !is_dir($dir)) {
+			throw new \RuntimeException('No se pudo crear la carpeta de respaldos importados.');
+		}
+
+		return $dir;
+	}
+
+	/** Lista los respaldos que están en el VPS (ZIP y sets .sql.gz). */
+	public function listarRespaldosLocales(string $backupRuta): array
+	{
+		$dir = rtrim($backupRuta, '\\/');
+		$items = [];
+
+		foreach (glob($dir . DIRECTORY_SEPARATOR . '*.zip') ?: [] as $zip) {
+			if (!is_file($zip)) {
+				continue;
+			}
+
+			$items[] = [
+				'nombre'   => basename($zip),
+				'origen'   => 'vps',
+				'tipo'     => 'zip',
+				'archivo'  => basename($zip),
+				'tamano'   => (int)filesize($zip),
+				'fecha'    => date('Y-m-d H:i:s', (int)filemtime($zip)),
+				'checksum' => false,
+			];
+		}
+
+		foreach (glob($dir . DIRECTORY_SEPARATOR . 'cemjr_bd_*.sql.gz') ?: [] as $bd) {
+			if (!preg_match('/^cemjr_bd_(.+)\.sql\.gz$/', basename($bd), $m)) {
+				continue;
+			}
+
+			$seguridad = $dir . DIRECTORY_SEPARATOR . 'cemjr_segurity_' . $m[1] . '.sql.gz';
+			if (!is_file($seguridad)) {
+				continue;
+			}
+
+			$items[] = [
+				'nombre'   => 'cemjr_' . $m[1],
+				'origen'   => 'vps',
+				'tipo'     => 'sqlgz',
+				'archivos' => [
+					'bd'       => basename($bd),
+					'segurity' => basename($seguridad),
+				],
+				'tamano'   => (int)filesize($bd) + (int)filesize($seguridad),
+				'fecha'    => date('Y-m-d H:i:s', max((int)filemtime($bd), (int)filemtime($seguridad))),
+				'checksum' => is_file($bd . '.sha256') && is_file($seguridad . '.sha256'),
+			];
+		}
+
+		usort($items, static fn($a, $b) => strcmp($b['fecha'], $a['fecha']));
+
+		return $items;
+	}
+
+	/** Lista los respaldos CEMJR disponibles en el remoto rclone. */
+	public function listarRespaldosNube(): array
+	{
+		$remoto = $this->getRcloneRepositorio();
+		$rclone = $this->getRclonePath();
+		$comando = $rclone . ' lsjson ' . escapeshellarg($remoto)
+			. ' --files-only --recursive --include ' . escapeshellarg('cemjr_*') . ' 2>&1';
+
+		$salida = [];
+		$estado = 1;
+		exec($comando, $salida, $estado);
+
+		if ($estado !== 0) {
+			error_log('Mantenimiento nube: ' . implode(' ', $salida));
+			return [];
+		}
+
+		$json = json_decode(implode("\n", $salida), true);
+		if (!is_array($json)) {
+			return [];
+		}
+
+		$sets = [];
+		foreach ($json as $item) {
+			$path = (string)($item['Path'] ?? $item['Name'] ?? '');
+			$nombre = basename($path);
+
+			if (!preg_match('/^cemjr_(bd|segurity)_(.+)\.sql\.gz$/', $nombre, $m)) {
+				continue;
+			}
+
+			$ts = $m[2];
+			$tipo = $m[1];
+
+			if (!isset($sets[$ts])) {
+				$sets[$ts] = [
+					'nombre'   => 'cemjr_' . $ts,
+					'origen'   => 'nube',
+					'tipo'     => 'sqlgz',
+					'archivos' => [],
+					'tamano'   => 0,
+					'fecha'    => '',
+					'checksum' => true,
+				];
+			}
+
+			$sets[$ts]['archivos'][$tipo] = $nombre;
+			$sets[$ts]['tamano'] += (int)($item['Size'] ?? 0);
+
+			$mod = (string)($item['ModTime'] ?? '');
+			if ($mod !== '' && ($sets[$ts]['fecha'] === '' || $mod > $sets[$ts]['fecha'])) {
+				$sets[$ts]['fecha'] = $mod;
+			}
+
+			if ($sets[$ts]['fecha'] !== '') {
+				$sets[$ts]['fecha'] = str_replace(['T', 'Z'], [' ', ''], $sets[$ts]['fecha']);
+			}
+		}
+
+		$resultado = [];
+		foreach ($sets as $set) {
+			if (isset($set['archivos']['bd'], $set['archivos']['segurity'])) {
+				$resultado[] = $set;
+			}
+		}
+
+		usort($resultado, static fn($a, $b) => strcmp($b['fecha'], $a['fecha']));
+
+		return $resultado;
+	}
+
+	/** Lista los respaldos subidos manualmente desde el PC. */
+	public function listarRespaldosImportados(string $backupRuta): array
+	{
+		$dir = $this->getDirectorioImportados($backupRuta);
+		$items = [];
+
+		foreach (glob($dir . DIRECTORY_SEPARATOR . '*.zip') ?: [] as $zip) {
+			$items[] = [
+				'nombre'   => basename($zip),
+				'origen'   => 'importado',
+				'tipo'     => 'zip',
+				'archivo'  => basename($zip),
+				'tamano'   => (int)filesize($zip),
+				'fecha'    => date('Y-m-d H:i:s', (int)filemtime($zip)),
+				'checksum' => false,
+			];
+		}
+
+		foreach (glob($dir . DIRECTORY_SEPARATOR . '*.sql.gz') ?: [] as $gz) {
+			$items[] = [
+				'nombre'   => basename($gz),
+				'origen'   => 'importado',
+				'tipo'     => 'sqlgz',
+				'archivo'  => basename($gz),
+				'tamano'   => (int)filesize($gz),
+				'fecha'    => date('Y-m-d H:i:s', (int)filemtime($gz)),
+				'checksum' => is_file($gz . '.sha256'),
+			];
+		}
+
+		usort($items, static fn($a, $b) => strcmp($b['fecha'], $a['fecha']));
+
+		return $items;
+	}
+
+	/** Guarda un respaldo subido desde el navegador. */
+	public function guardarRespaldoImportado(string $backupRuta, string $tmp, string $nombreOriginal): array
+	{
+		$dir = $this->getDirectorioImportados($backupRuta);
+		$nombre = basename(str_replace('\\', '/', $nombreOriginal));
+		$nombre = preg_replace('/[^A-Za-z0-9._-]/', '_', $nombre) ?? '';
+
+		if ($nombre === '' || $nombre === '.') {
+			return ['ok' => false, 'error' => 'El nombre del archivo no es válido.'];
+		}
+
+		$minus = strtolower($nombre);
+		if (!str_ends_with($minus, '.zip') && !str_ends_with($minus, '.sql.gz')) {
+			return ['ok' => false, 'error' => 'Solo se permiten archivos .zip o .sql.gz.'];
+		}
+
+		$destino = $dir . DIRECTORY_SEPARATOR . 'importado_' . date('Ymd_His') . '_' . $nombre;
+		if (!move_uploaded_file($tmp, $destino)) {
+			return ['ok' => false, 'error' => 'No se pudo guardar el archivo en el servidor.'];
+		}
+
+		if (str_ends_with($minus, '.sql.gz')) {
+			$hash = hash_file('sha256', $destino);
+			if ($hash !== false) {
+				file_put_contents($destino . '.sha256', $hash . '  ' . basename($destino) . PHP_EOL);
+			}
+		}
+
+		return [
+			'ok'     => true,
+			'nombre' => basename($destino),
+			'tamano' => (int)filesize($destino),
+		];
+	}
+
+	/** Descarga un set desde la nube y lo restaura sin dejarlo en el VPS. */
+	public function restaurarDesdeNube(string $backupRuta, string $nombre): string
+	{
+		$remoto = $this->getRcloneRepositorio();
+		$rclone = $this->getRclonePath();
+		$nombre = basename(str_replace('\\', '/', $nombre));
+
+		if (!preg_match('/^cemjr_([0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2})$/', $nombre, $m)) {
+			return 'El nombre del respaldo de la nube no es válido.';
+		}
+
+		$ts = $m[1];
+		$archivos = [
+			'cemjr_segurity_' . $ts . '.sql.gz',
+			'cemjr_bd_' . $ts . '.sql.gz',
+		];
+
+		$tmp = rtrim($backupRuta, '\\/') . DIRECTORY_SEPARATOR . 'tmp_nube_' . bin2hex(random_bytes(4));
+		if (!mkdir($tmp, 0777, true) && !is_dir($tmp)) {
+			return 'No se pudo crear la carpeta temporal de restauración.';
+		}
+
+		try {
+			foreach ($archivos as $archivo) {
+				foreach ([$archivo, $archivo . '.sha256'] as $f) {
+					$comando = $rclone . ' copyto '
+						. escapeshellarg($remoto . '/' . $f) . ' '
+						. escapeshellarg($tmp . DIRECTORY_SEPARATOR . $f)
+						. ' --checksum 2>&1';
+					$salida = [];
+					$estado = 1;
+					exec($comando, $salida, $estado);
+
+					if ($estado !== 0) {
+						$this->borrarDirectorio($tmp);
+						return 'No se pudo descargar ' . $f . ' desde la nube.';
+					}
+				}
+			}
+
+			$resultado = $this->restaurarBackup($tmp, $nombre);
+			$this->borrarDirectorio($tmp);
+
+			return $resultado;
+		} catch (\Throwable $e) {
+			$this->borrarDirectorio($tmp);
+			return $e->getMessage();
+		}
+	}
+
+	private function restaurarSqlGzSet(string $backupRuta, string $ts): string
+	{
+		$archivos = [
+			'cemjr_segurity_' . $ts . '.sql.gz' => $this->dbsegname,
+			'cemjr_bd_' . $ts . '.sql.gz' => $this->dbname,
+		];
+
+		foreach ($archivos as $archivo => $bd) {
+			$resultado = $this->restaurarSqlGzArchivo($backupRuta, $archivo, $bd);
+			if ($resultado !== '') {
+				return $resultado;
+			}
+		}
+
+		return 'Restauración exitosa procesada correctamente en la máquina local.';
+	}
+
+	private function restaurarSqlGzIndividual(string $backupRuta, string $archivo): string
+	{
+		$minus = strtolower($archivo);
+
+		if (strpos($minus, 'segurity') !== false) {
+			$bd = $this->dbsegname;
+		} elseif (strpos($minus, 'bd') !== false) {
+			$bd = $this->dbname;
+		} else {
+			return 'No se pudo determinar a qué base pertenece el archivo .sql.gz.';
+		}
+
+		$resultado = $this->restaurarSqlGzArchivo($backupRuta, $archivo, $bd);
+
+		return $resultado === ''
+			? 'Restauración exitosa procesada correctamente en la máquina local.'
+			: $resultado;
+	}
+
+	/** Verifica checksum, descomprime y restaura un .sql.gz. */
+	private function restaurarSqlGzArchivo(string $backupRuta, string $archivo, string $bd): string
+	{
+		$directorio = rtrim($backupRuta, '\\/');
+		$ruta = $directorio . DIRECTORY_SEPARATOR . basename($archivo);
+
+		if (!is_file($ruta)) {
+			return 'No existe el respaldo .sql.gz en la ruta indicada.';
+		}
+
+		$shaPath = $ruta . '.sha256';
+		if (is_file($shaPath)) {
+			$linea = trim((string)file_get_contents($shaPath));
+			$partes = preg_split('/\s+/', $linea);
+			$esperado = strtolower((string)($partes[0] ?? ''));
+			$real = strtolower((string)hash_file('sha256', $ruta));
+
+			if ($esperado !== '' && !hash_equals($esperado, $real)) {
+				return 'El checksum SHA-256 no coincide con el respaldo ' . basename($ruta) . '.';
+			}
+		}
+
+		$sqlTemp = $ruta . '.restore.sql';
+		$gz = gzopen($ruta, 'rb');
+		if ($gz === false) {
+			return 'No se pudo abrir el archivo .sql.gz.';
+		}
+
+		$out = fopen($sqlTemp, 'wb');
+		if ($out === false) {
+			gzclose($gz);
+			return 'No se pudo crear el archivo temporal de restauración.';
+		}
+
+		while (!gzeof($gz)) {
+			$bloque = gzread($gz, 1048576);
+			if ($bloque === false) {
+				fclose($out);
+				gzclose($gz);
+				@unlink($sqlTemp);
+				return 'No se pudo descomprimir el archivo .sql.gz.';
+			}
+			fwrite($out, $bloque);
+		}
+
+		fclose($out);
+		gzclose($gz);
+
+		$this->quitarDefiner($sqlTemp);
+		$importacion = $this->importarSql($sqlTemp, $bd);
+		@unlink($sqlTemp);
+
+		if (!$importacion['ok']) {
+			return 'Error restaurando la base de datos (' . $bd . '). Detalle: ' . $importacion['error'];
+		}
+
+		return '';
+	}
+
+	private function importarSql(string $archivo, string $bd): array
+	{
+		$mysqlBin = $this->getEjecutable('mysql');
+		$auth = $this->getAuth();
+
+		if (strtoupper(substr(PHP_OS, 0, 3)) === 'WIN') {
+			$comando = "cmd /c \"\"{$mysqlBin}\" {$auth} --default-character-set=utf8mb4 --init-command=\"SET FOREIGN_KEY_CHECKS=0;\" {$bd} < \"{$archivo}\" 2>&1\"";
+		} else {
+			$comando = "{$mysqlBin} {$auth} --default-character-set=utf8mb4 --force {$bd} -e \"SET FOREIGN_KEY_CHECKS=0; SOURCE {$archivo}; SET FOREIGN_KEY_CHECKS=1;\" 2>&1";
+		}
+
+		$salida = [];
+		$estado = 1;
+		exec($comando, $salida, $estado);
+
+		if ($estado === 0) {
+			return ['ok' => true, 'error' => ''];
+		}
+
+		return ['ok' => false, 'error' => implode(' | ', $salida)];
+	}
+
 	public function restaurarBackup($backupRuta, $nombreZip)
 	{
 		$carpetaDesconp = rtrim($backupRuta, '\\/') . DIRECTORY_SEPARATOR . "desconp" . DIRECTORY_SEPARATOR;
 
 		try {
 			// Nunca aceptar rutas relativas/absolutas enviadas por el cliente:
-			// solo el nombre del ZIP dentro de la carpeta de respaldos.
+			// solo el nombre del respaldo dentro de la carpeta permitida.
 			$nombreZip = basename(str_replace('\\', '/', (string)$nombreZip));
+			$minus = strtolower($nombreZip);
 
-			if (substr(strtolower($nombreZip), -4) !== '.zip') {
+			// Formato nuevo: set cemjr_<timestamp> con dos .sql.gz.
+			if (str_ends_with($minus, '.sql.gz')) {
+				return $this->restaurarSqlGzIndividual($backupRuta, $nombreZip);
+			}
+
+			if (preg_match('/^cemjr_([0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2})$/', $nombreZip, $m)) {
+				return $this->restaurarSqlGzSet($backupRuta, $m[1]);
+			}
+
+			if (!str_ends_with($minus, '.zip')) {
 				$nombreZip .= '.zip';
 			}
 
