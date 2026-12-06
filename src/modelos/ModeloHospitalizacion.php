@@ -1032,10 +1032,11 @@ class ModeloHospitalizacion extends ModelBase
                 // primero se registra la patologia del paciente
                 foreach ($patologias as $patologia) {
 
-                    $sql = "INSERT INTO patologiadepaciente(id_paciente, id_patologia, fecha_registro) VALUES (:id_paciente, :id_patologia, NOW()) ON DUPLICATE KEY UPDATE fecha_registro = VALUES(fecha_registro)";
+                    $sql = "INSERT INTO patologiadepaciente(id_paciente, id_control, id_patologia, fecha_registro) VALUES (:id_paciente, :id_control, :id_patologia, NOW()) ON DUPLICATE KEY UPDATE fecha_registro = VALUES(fecha_registro)";
                     $this->setSQL($sql);
                     $data = [
                         'id_paciente' => $datosControl["id_paciente"],
+                        'id_control' => $datosControl["id_control"],
                         'id_patologia' => $patologia
                     ];
                     $this->create($data);

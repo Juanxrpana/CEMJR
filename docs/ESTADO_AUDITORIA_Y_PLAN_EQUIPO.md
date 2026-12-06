@@ -101,7 +101,7 @@
 | **SEC-02** | P0 | El reset móvil sigue llevando el código dentro del JWT; no hay estado en servidor. | Media | ______ | [ ] Entra en esta entrega / deuda P0 |
 | **SEC-03** | P0 | El JWT móvil no revalida `usuario.estado` ni rol actual en cada petición. | Baja/media | ______ | [ ] Entra en esta entrega |
 | **API-1.4/SEC-08** | P0 | Rate limit por IP, `X-Forwarded-For`, contador no atómico y sin bloqueo por cuenta. | Media | ______ | [ ] Entra en esta entrega / deuda P0 |
-| **CM-05** | P1 | Patologías por fecha, no por `id_control`. | **Alta** | ______ | [ ] Aceptar legacy / corregir con migración |
+| **CM-05** | P1 | Patologías por fecha, corregidas con relación por `id_control`. | **Alta** | ______ | [x] Corregido con migración |
 | **API-4.3** | P1 | `mostrarTodasCitasHoy()` y `mostrarHospitalizacionesApk()` sin `LIMIT`. | Baja | ______ | [ ] Añadir paginación |
 | **API-4.1** | P2 | TTFB sin nueva medición. | VPS | ______ | [ ] Medir o skip |
 | **API-FECHA** | P2 | `inicio=hoy` y rangos sin reejecutar. | Baja | ______ | [ ] Probar |
@@ -193,7 +193,7 @@
 
 ### Ola 5 — Obviar / aceptar para esta entrega
 
-- [ ] **CM-05**: aceptar como legacy; corregirlo exige migración.
+- [x] **CM-05**: relación por `id_control` aplicada con migración.
 - [ ] **SEC-11**: CSP estricta/HSTS, si no hay tiempo.
 - [ ] **SEC-12**: refactor completo de `innerHTML`, si no hay tiempo.
 - [ ] **SEC-14**: proceso interno.
@@ -206,7 +206,7 @@
 | Módulo | Ítems pendientes principales |
 |---|---|
 | **Citas** | DEF-C02 (VPS), API-4.3 (si aplica). |
-| **Control médico** | CM-05 (decisión). |
+| **Control médico** | CM-05 cerrado. |
 | **Inventario** | Cerrado en código: INV-01/02/09, INV-03, INV-04, INV-05, INV-07, INV-08, INV-10, INV-11. |
 | **Hospitalización / Facturación** | Cerrado en código: DEF-05, DEF-06, OBS-01, OBS-02, OBS-05, OBS-07, OBS-11. Falta prueba de integración con BD. |
 | **API móvil / login** | SEC-02, SEC-03, API-1.4/SEC-08, API-2.3, API-3.2, API-3.3. |
@@ -217,7 +217,7 @@
 
 ## 8. Decisiones que debemos tomar
 
-1. **CM-05**: ¿se acepta como deuda legacy o se corrige con migración de `patologiadepaciente`?
+1. **CM-05**: ya corregido; aplicar migración `016_patologia_por_control.sql`.
 2. **SEC-02 / SEC-03 / API-1.4**: ¿entran en esta entrega o se documentan como deuda P0?
 3. **API móvil**: ¿la revisión incluye los endpoints backend de la app o solo el sistema web?
 4. **VPS**: ¿se valida en esta revisión el backup, TLS, unique de usuario y alertas?
