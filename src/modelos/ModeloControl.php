@@ -388,6 +388,9 @@ class ModeloControl extends ModelBase
 	public function editarControl($idUsuario = null)
 	{
 		$this->validarSesion($idUsuario);
+		// El propietario que se compara es el usuario de la sesión, no un
+		// "doctor" que venga en el POST.
+		$this->id_usuario = (int)$idUsuario;
 		$this->validarCamposObligatorios([
 			$this->id_control,
 			$this->historial,
@@ -398,11 +401,27 @@ class ModeloControl extends ModelBase
 		], ' al editar un control');
 
 		// La edición no recibe id_paciente; se obtiene desde el control.
-		$this->setSQL("SELECT id_paciente FROM control WHERE id_control = :id_control");
+		$this->setSQL("SELECT id_control, id_paciente, id_usuario FROM control WHERE id_control = :id_control");
 		$control = $this->search(['id_control' => $this->id_control], false);
-		if (!empty($control['id_paciente'])) {
-			$this->validarFechaRegresoDoctor((int)$control['id_paciente'], $this->fechaRegreso);
+
+		if (empty($control)) {
+			return "El control que intenta editar no existe.";
 		}
+
+		// Solo el médico que creó el control puede modificarlo.
+		if ((int)$control['id_usuario'] !== (int)$this->getIdUsuario()) {
+			return "Solo el médico que creó el control puede editarlo.";
+		}
+
+		// Solo el último control del paciente es editable. Así no se reescribe
+		// el historial clínico anterior desde la interfaz ni por POST directo.
+		$this->setSQL("SELECT id_control FROM control WHERE id_paciente = :id_paciente ORDER BY id_control DESC LIMIT 1");
+		$ultimo = $this->search(['id_paciente' => (int)$control['id_paciente']], false);
+		if (empty($ultimo) || (int)$ultimo['id_control'] !== (int)$this->getIdControl()) {
+			return "Solo se puede editar el último control del paciente.";
+		}
+
+		$this->validarFechaRegresoDoctor((int)$control['id_paciente'], $this->fechaRegreso);
 
 		return $this->editarControlDB();
 	}

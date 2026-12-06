@@ -98,11 +98,10 @@ class ModeloCita extends ModelBase
                     FROM bd.serviciomedico sm
                     INNER JOIN bd.cita c ON c.serviciomedico_id_servicioMedico = sm.id_servicioMedico
                     INNER JOIN bd.paciente p ON p.id_paciente = c.paciente_id_paciente
-                    INNER JOIN bd.personal_has_serviciomedico psm ON psm.serviciomedico_id_servicioMedico = sm.id_servicioMedico
-                    INNER JOIN bd.personal pe ON pe.id_personal = psm.personal_id_personal
+                    INNER JOIN bd.personal pe ON pe.id_personal = c.doctor
                     INNER JOIN bd.especialidad e ON e.id_especialidad = pe.id_especialidad
                     INNER JOIN bd.categoria_servicio cs ON cs.id_categoria = sm.id_categoria
-                    WHERE c.estado = "Pendiente" AND c.doctor = psm.personal_id_personal AND p.estado = "ACT" AND c.fecha >= CURRENT_DATE';
+                    WHERE c.estado = "Pendiente" AND p.estado = "ACT" AND c.fecha >= CURRENT_DATE';
 
 			$data = [];
 			if (!empty($buscar)) {
@@ -137,11 +136,10 @@ class ModeloCita extends ModelBase
                     FROM bd.serviciomedico sm
                     INNER JOIN bd.cita c ON c.serviciomedico_id_servicioMedico = sm.id_servicioMedico
                     INNER JOIN bd.paciente p ON p.id_paciente = c.paciente_id_paciente
-                    INNER JOIN bd.personal_has_serviciomedico psm ON psm.serviciomedico_id_servicioMedico = sm.id_servicioMedico
-                    INNER JOIN bd.personal pe ON pe.id_personal = psm.personal_id_personal
+                    INNER JOIN bd.personal pe ON pe.id_personal = c.doctor
                     INNER JOIN bd.especialidad e ON e.id_especialidad = pe.id_especialidad
                     INNER JOIN bd.categoria_servicio cs ON cs.id_categoria = sm.id_categoria
-                    WHERE c.estado = "Pendiente" AND c.doctor = psm.personal_id_personal AND p.estado = "ACT" AND c.fecha = CURRENT_DATE';
+                    WHERE c.estado = "Pendiente" AND p.estado = "ACT" AND c.fecha = CURRENT_DATE';
 
 				$data = [];
 				if (!empty($buscar)) {
@@ -178,11 +176,10 @@ class ModeloCita extends ModelBase
                     FROM bd.serviciomedico sm
                     INNER JOIN bd.cita c ON c.serviciomedico_id_servicioMedico = sm.id_servicioMedico
                     INNER JOIN bd.paciente p ON p.id_paciente = c.paciente_id_paciente
-                    INNER JOIN bd.personal_has_serviciomedico psm ON psm.serviciomedico_id_servicioMedico = sm.id_servicioMedico
-                    INNER JOIN bd.personal pe ON pe.id_personal = psm.personal_id_personal
+                    INNER JOIN bd.personal pe ON pe.id_personal = c.doctor
                     INNER JOIN bd.especialidad e ON e.id_especialidad = pe.id_especialidad
                     INNER JOIN bd.categoria_servicio cs ON cs.id_categoria = sm.id_categoria
-                    WHERE c.estado = 'Realizadas' AND c.doctor = psm.personal_id_personal";
+                    WHERE c.estado = 'Realizadas' AND p.estado = 'ACT'";
 			$data = [];
 			if (!empty($buscar)) {
 				$sql .= " AND (p.cedula LIKE :buscar OR p.nombre LIKE :buscar OR p.apellido LIKE :buscar OR c.fecha LIKE :buscar)";
@@ -213,11 +210,10 @@ class ModeloCita extends ModelBase
                 FROM bd.serviciomedico sm
                     INNER JOIN bd.cita c ON c.serviciomedico_id_servicioMedico = sm.id_servicioMedico
                     INNER JOIN bd.paciente p ON p.id_paciente = c.paciente_id_paciente
-                    INNER JOIN bd.personal_has_serviciomedico psm ON psm.serviciomedico_id_servicioMedico = sm.id_servicioMedico
-                    INNER JOIN bd.personal pe ON pe.id_personal = psm.personal_id_personal
+                    INNER JOIN bd.personal pe ON pe.id_personal = c.doctor
                     INNER JOIN bd.especialidad e ON e.id_especialidad = pe.id_especialidad
                     INNER JOIN bd.categoria_servicio cs ON cs.id_categoria = sm.id_categoria
-                WHERE c.estado = :estado AND c.doctor = psm.personal_id_personal";
+                WHERE c.estado = :estado AND p.estado = 'ACT'";
 			
 			if ($tipoCita == 'hoy') {
 				$sql.= " AND c.fecha = CURRENT_DATE ";
@@ -613,7 +609,13 @@ class ModeloCita extends ModelBase
 		$entrada = $this->getHora();
 		$salida  = $this->getHoraSalida();
 
-		if (!empty($salida) && strtotime($salida) > strtotime($entrada)) {
+		if (!empty($salida)) {
+			// Si el cliente envió una salida explícita, debe ser posterior a la
+			// entrada. Antes se "arreglaba" a +1 hora y se guardaba otra cosa.
+			if (strtotime($salida) <= strtotime($entrada)) {
+				throw new \DomainException("La hora de salida debe ser posterior a la hora de entrada.");
+			}
+
 			return $salida;
 		}
 

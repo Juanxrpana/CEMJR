@@ -161,6 +161,72 @@ Ambas son idempotentes. En el VPS, revisar el resultado de `011`: si había dupl
 
 ---
 
+## Citas P1 y Control médico — DEF-C05, C06, C07, C08, C10, C03 y CM-01
+
+**Estado:** Cerrado en local.
+
+### DEF-C05 — Endpoints con hash/body inválido
+
+- `mostrarDoctoresCita()`, `mostrarHorario()` y `eliminarCita()` validan segmento, tipo y body.
+- Devuelven JSON 409 con mensaje funcional; nunca 500 vacío.
+- `eliminarCita()` solo restablece cuando `estado` es exactamente `"1"`.
+
+### DEF-C06 — Realizadas y conteos
+
+- `mostrarCitaHoy()`, `mostrarCitaR()` y `contarTotalCitas()` usan `personal.id_personal = cita.doctor`.
+- Se eliminó la dependencia de `personal_has_serviciomedico`.
+- Se filtra `paciente.estado = 'ACT'` de forma coherente.
+- `recordsTotal` coincide con el conteo directo.
+
+### DEF-C10 — Errores internos APK
+
+- `citasHoyCompletasApk()` y `resumenApk()` registran clase/mensaje en `error_log`.
+- El cliente recibe “Error interno del servidor. Intente nuevamente.”
+
+### DEF-C07 — Rango horario invertido
+
+- `convertirHorarioCita()` devuelve `null` si la salida es menor o igual a la entrada.
+- `calcularHoraSalidaSegura()` rechaza una salida explícita inválida en vez de sumar una hora.
+
+### DEF-C08 — Restablecer cita
+
+- Restablecer deja la cita en `Pendiente`, no en `ACT`.
+- El segundo intento devuelve error funcional.
+
+### DEF-C03 — Cambio de opinión
+
+- `citas.js` lee `data.data.id_cita`.
+- Al reservar otra franja se libera la reserva anterior a `Expirado`.
+
+### CM-01 — Control médico
+
+- Solo el usuario que creó el control puede editarlo.
+- Solo el último control del paciente (`MAX(id_control)`) es editable.
+- La validación está en `ModeloControl`, no en la UI.
+
+### Evidencia
+
+```text
+tests/citas_p1_test.php          28/28
+tests/citas_p0_test.php          18/18
+tests/control_inventario_test.php 49/49
+ControlEditarTest                 1/1
+```
+
+### Archivos
+
+```text
+src/controllers/ControllerCitas.php
+src/modelos/ModeloCita.php
+src/modelos/ModeloControl.php
+src/assets/js/ajax/citas.js
+tests/citas_p0_test.php
+tests/citas_p1_test.php
+tests/citas_endpoint_probe.php
+```
+
+---
+
 ## VPS-BACKUP — Copia externa y descarga al PC
 
 **Estado:** implementado en código; pendiente de verificación en el VPS.

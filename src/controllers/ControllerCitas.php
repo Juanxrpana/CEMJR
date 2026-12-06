@@ -263,6 +263,12 @@ function convertirHorarioCita($horaString)
 		return null;
 	}
 
+	// Un rango invertido o de duración cero no se corrige en silencio: se
+	// rechaza para que el usuario elija un horario real.
+	if ($salida <= $entrada) {
+		return null;
+	}
+
 	return [$entrada->format('H:i:s'), $salida->format('H:i:s')];
 }
 
@@ -451,9 +457,6 @@ function eliminarCita()
 {
 	ob_start();
 
-	if (empty($_GET)) {
-		responderJson(['ok' => false, 'error' => "Error  al realizar la peticion :("], 409);
-	}
 	try {
 		// $headers = getallheaders();
 		$csrf_token = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? $_POST['csrf_token'] ?? null;
@@ -466,11 +469,20 @@ function eliminarCita()
 		$cita = new ModeloCita();
 
 		$input = json_decode(file_get_contents("php://input"), true);
-		$id = unhashId($input['id'] ?? null);
+		if (!is_array($input) || !isset($input['id']) || !is_string($input['id']) || $input['id'] === '') {
+			responderJson(['ok' => false, 'error' => 'No se indicó la cita a procesar.'], 409);
+		}
 
-		$estado = empty($input["estado"]) ? 'DES' : 'ACT';
-		$text = empty($input["estado"]) ? 'eliminado' : 'restablecido';
-		$text_error = empty($input["estado"]) ? 'eliminar' : 'restablecer';
+		$id = (int)unhashId($input['id']);
+		if ($id <= 0) {
+			throw new InvalidArgumentException('El identificador de la cita no es válido.');
+		}
+
+		// Solo el valor explícito "1" restablece; cualquier otro valor elimina.
+		$restaurar = isset($input['estado']) && (string)$input['estado'] === '1';
+		$estado = $restaurar ? 'ACT' : 'DES';
+		$text = $restaurar ? 'restablecido' : 'eliminado';
+		$text_error = $restaurar ? 'restablecer' : 'eliminar';
 
 		$cita->setIdCita($id);
 
@@ -491,7 +503,10 @@ function eliminarCita()
 		error_log("Error en eliminarCita: " . print_r($eliminacion, true));
 		responderJson(['ok' => false, 'error' => 'Error al ' . $text_error . ' la cita.'], 409);
 	} catch (InvalidArgumentException $e) {
-		responderJson(['ok' => false, 'error' => $e->getMessage()], 409);
+		responderJson(['ok' => false, 'error' => 'La cita indicada no es válida.'], 409);
+	} catch (\Throwable $e) {
+		error_log('eliminarCita: ' . get_class($e) . ' - ' . $e->getMessage());
+		responderJson(['ok' => false, 'error' => 'No se pudo procesar la cita.'], 409);
 	}
 }
 function citasHoyP()
@@ -553,24 +568,58 @@ function mostrarDoctoresCita($datos)
 {
 	ob_start();
 
-	$cita = new ModeloCita();
-	$sanitizador = new ModeloSanetizarJSON();
+	try {
+		$hash = is_array($datos) ? ($datos[0] ?? '') : '';
+		if (!is_string($hash) || $hash === '') {
+			throw new InvalidArgumentException('No se indicó el servicio médico.');
+		}
 
-	$sanitizador->setHashKeys(['id_personal']);
-	$cita->setIdServicioMedico(intval(unhashId($datos[0])));
-	responderJson($sanitizador->sanitizeRecursive($cita->mostrarDoctores()));
+		$idServicio = (int)unhashId($hash);
+		if ($idServicio <= 0) {
+			throw new InvalidArgumentException('El servicio médico no es válido.');
+		}
+
+		$cita = new ModeloCita();
+		$sanitizador = new ModeloSanetizarJSON();
+
+		$sanitizador->setHashKeys(['id_personal']);
+		$cita->setIdServicioMedico($idServicio);
+		responderJson($sanitizador->sanitizeRecursive($cita->mostrarDoctores()));
+	} catch (InvalidArgumentException $e) {
+		responderJson(['ok' => false, 'error' => 'No se pudo validar el servicio médico seleccionado.'], 409);
+	} catch (\Throwable $e) {
+		error_log('mostrarDoctoresCita: ' . get_class($e) . ' - ' . $e->getMessage());
+		responderJson(['ok' => false, 'error' => 'No se pudieron consultar los doctores.'], 500);
+	}
 }
 
 function mostrarHorario($datos)
 {
 	ob_start();
 
-	$cita = new ModeloCita();
-	$sanitizador = new ModeloSanetizarJSON();
+	try {
+		$hash = is_array($datos) ? ($datos[0] ?? '') : '';
+		if (!is_string($hash) || $hash === '') {
+			throw new InvalidArgumentException('No se indicó el doctor.');
+		}
 
-	$sanitizador->setHashKeys(['id_servicioMedico', 'id_horarioydoctor', 'id_personal', 'id_horario']);
-	$cita->setIdDoctor(intval(unhashId($datos[0])));
-	responderJson($sanitizador->sanitizeRecursive($cita->mostrarHorarioDoctores()));
+		$idDoctor = (int)unhashId($hash);
+		if ($idDoctor <= 0) {
+			throw new InvalidArgumentException('El doctor no es válido.');
+		}
+
+		$cita = new ModeloCita();
+		$sanitizador = new ModeloSanetizarJSON();
+
+		$sanitizador->setHashKeys(['id_servicioMedico', 'id_horarioydoctor', 'id_personal', 'id_horario']);
+		$cita->setIdDoctor($idDoctor);
+		responderJson($sanitizador->sanitizeRecursive($cita->mostrarHorarioDoctores()));
+	} catch (InvalidArgumentException $e) {
+		responderJson(['ok' => false, 'error' => 'No se pudo validar el doctor seleccionado.'], 409);
+	} catch (\Throwable $e) {
+		error_log('mostrarHorario: ' . get_class($e) . ' - ' . $e->getMessage());
+		responderJson(['ok' => false, 'error' => 'No se pudo consultar el horario del doctor.'], 500);
+	}
 }
 function editarCita()
 {
@@ -656,10 +705,11 @@ function citasHoyCompletasApk()
 
 		echo json_encode(Cifrado::cifrarRespuesta($resultado));
 	} catch (\Throwable $e) {
+		error_log('citasHoyCompletasApk: ' . get_class($e) . ' - ' . $e->getMessage());
 		http_response_code(500);
 		echo json_encode(Cifrado::cifrarRespuesta([
 			"ok" => false,
-			"error" => "Error interno en el servidor: " . $e->getMessage()
+			"error" => "Error interno del servidor. Intente nuevamente."
 		]));
 	}
 	exit;
@@ -698,10 +748,11 @@ function resumenApk()
 			],
 		]));
 	} catch (\Throwable $e) {
+		error_log('resumenApk: ' . get_class($e) . ' - ' . $e->getMessage());
 		http_response_code(500);
 		echo json_encode(Cifrado::cifrarRespuesta([
 			"ok" => false,
-			"error" => "Error interno en el servidor: " . $e->getMessage()
+			"error" => "Error interno del servidor. Intente nuevamente."
 		]));
 	}
 	exit;

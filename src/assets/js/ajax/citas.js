@@ -1032,8 +1032,9 @@ addEventListener("DOMContentLoaded", function () {
           "Cupo apartado de manera optimista en MariaDB con async/await.",
         );
 
-        // Guardamos el ID (hasheado) de la nueva reserva generada
-        inputIdCita.value = data.id_cita;
+        // Guardamos el ID (hasheado) de la nueva reserva generada.
+        // El controlador responde { ok, message, data: { id_cita } }.
+        inputIdCita.value = data?.data?.id_cita ?? data?.id_cita ?? "";
 
         // DISPARAMOS LAS ALERTAS SILENCIOSAS EN SEGUNDO PLANO
         iniciarTemporizador(
