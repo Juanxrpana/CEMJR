@@ -272,7 +272,7 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
 
-            <form class="form-validable" id="formEnvioFacturaHospitalizacion">
+            <form class="form-validable" id="formEnvioFacturaHospitalizacion" method="POST">
 
                 <!-- Hidden inputs -->
                 <input type="hidden" name="idH" id="idH">
@@ -522,7 +522,7 @@
 
                 <div class="modal-footer">
                     <button type="button" class="btn btn-modals-cancelar me-2" data-bs-dismiss="modal">Cancelar</button>
-                    <button type="submit" class="btn btn-modals" data-bs-dismiss="modal">Ir a facturar</button>
+                    <button type="submit" class="btn btn-modals">Ir a facturar</button>
                 </div>
 
             </form>

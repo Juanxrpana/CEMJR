@@ -37,6 +37,14 @@ class Rutas
             session_start();
         }
 
+        // Garantiza CSRF en sesiones creadas antes de este cambio o que
+        // perdieron el token. Sin esto, el meta csrf-token sale vacío y los
+        // POST de mantenimiento fallan con "Token CSRF inválido".
+        if (empty($_SESSION['csrf_token'])) {
+            $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+            $_SESSION['csrf_token_time'] = time();
+        }
+
         $this->rateLimit = new RateLimiter();
         $this->url = $url;
         $this->modelo = new ModeloPermisos();

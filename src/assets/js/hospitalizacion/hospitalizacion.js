@@ -40,6 +40,10 @@ const formularioAgregar = document.getElementById("formularioAgregarH");
 const formularioEditar = document.getElementById("formularioEditarH");
 const formCostoHoras = document.getElementById("formCostoHora");
 initConversion(formCostoHoras);
+const formEnviarFactura = document.getElementById("formEnvioFacturaHospitalizacion");
+const historiaEnF = document.getElementById("historiaEnF");
+const diagnosticoEnF = document.getElementById("diagnosticoEnF");
+const alertHEnvF = document.querySelector("#alertHEnvF");
 const formAgregarPaciente = document.getElementById("modalAgregar");
 const cedulaPaciente = document.getElementById("cedulaPaciente");
 const parrafoExP = document.getElementById("p-paciente");
@@ -883,9 +887,20 @@ const readHosp = async () => {
     for (const factH of aFacH) {
       factH.addEventListener("click", async function () {
         try {
-          let index = this.getAttribute("data-index");
-          editar(parseInt(index));
-          let idHospit = this.getAttribute("data-id-hospitalizacion");
+          const idHospit = this.getAttribute("data-id-hospitalizacion");
+          const filaHospit = dataH.find(
+            (h) => String(h.id_hospitalizacion) === String(idHospit),
+          );
+
+          if (filaHospit) {
+            if (historiaEnF) {
+              historiaEnF.value = filaHospit.historiaclinica || "";
+            }
+            if (diagnosticoEnF) {
+              diagnosticoEnF.value = filaHospit.diagnostico || "";
+            }
+          }
+
           let datos = await mostrarInf(idHospit);
           document.querySelector("#idH").value = idHospit;
           document.querySelector("#monto").value = datos[0];
@@ -1669,3 +1684,41 @@ formularioEditar.addEventListener("submit", function (e) {
     "Por favor verifique que todos los datos estén correctos.",
   );
 });
+
+// Cerrar / enviar a facturar
+const envioFSaveControl = async () => {
+  const data = new FormData(formEnviarFactura);
+  const result = await executePetition(url + "/enviarAFacturar/", "POST", data);
+  if (!result?.ok) {
+    throw new Error(result?.error || "No se pudo guardar el alta médica.");
+  }
+  alertHEnvF?.classList.remove("d-none");
+  return result;
+};
+
+let verificarFormularioEF = formEnviarFactura
+  ? inicializarValidacionFormulario(formEnviarFactura)
+  : null;
+
+if (formEnviarFactura) {
+  formEnviarFactura.addEventListener("submit", async function (e) {
+    e.preventDefault();
+
+    if (!verificarFormularioEF || verificarFormularioEF()) {
+      const idH = document.querySelector("#idH").value;
+      try {
+        await envioFSaveControl();
+        formEnviarFactura.reset();
+        window.location.href = "/Factura/factura/h" + idH;
+      } catch (error) {
+        alertError("Error", error.message || String(error));
+      }
+      return;
+    }
+
+    alertError(
+      "Error",
+      "Por favor verifique que todos los datos estén correctos.",
+    );
+  });
+}
