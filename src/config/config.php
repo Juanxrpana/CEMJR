@@ -7,6 +7,13 @@ define('pass_cos', $_ENV['DB_PASS']);
 define('dbsegname_cos', $_ENV['DB_NAME_SEGURITY']);
 define('dbname_cos', $_ENV['DB_NAME']);
 
+// TLS opcional para la conexión PDO. En local puede quedar vacío; en el VPS
+// se configura DB_SSL_CA (y opcionalmente cert/key) en el .env.
+define('db_ssl_ca', trim((string)($_ENV['DB_SSL_CA'] ?? '')));
+define('db_ssl_cert', trim((string)($_ENV['DB_SSL_CERT'] ?? '')));
+define('db_ssl_key', trim((string)($_ENV['DB_SSL_KEY'] ?? '')));
+define('db_ssl_verify', filter_var($_ENV['DB_SSL_VERIFY'] ?? true, FILTER_VALIDATE_BOOLEAN));
+
 define('passwordResp_cos', $_ENV['PASSWORD_RESP']);
 
 // Ruta de respaldos. En producción basta con cambiar BACKUP_DIR en el .env.

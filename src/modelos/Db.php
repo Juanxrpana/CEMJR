@@ -15,13 +15,50 @@ class Db
     private $dbname = dbname_cos;
     private $dbsegname = dbsegname_cos;
 
+    /**
+     * Crea una conexión PDO. Si DB_SSL_CA está configurado en el .env, la
+     * conexión exige TLS y verifica el certificado del servidor.
+     */
+    private function crearConexion(string $dbname): PDO
+    {
+        $dsn = "mysql:host={$this->host};dbname={$dbname}";
+        $opciones = [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION];
+
+        // TLS opcional: en local queda desactivado si DB_SSL_CA está vacío.
+        if (
+            defined('db_ssl_ca')
+            && db_ssl_ca !== ''
+            && defined('PDO::MYSQL_ATTR_SSL_CA')
+        ) {
+            $opciones[PDO::MYSQL_ATTR_SSL_CA] = db_ssl_ca;
+
+            if (
+                defined('db_ssl_cert') && db_ssl_cert !== ''
+                && defined('PDO::MYSQL_ATTR_SSL_CERT')
+            ) {
+                $opciones[PDO::MYSQL_ATTR_SSL_CERT] = db_ssl_cert;
+            }
+
+            if (
+                defined('db_ssl_key') && db_ssl_key !== ''
+                && defined('PDO::MYSQL_ATTR_SSL_KEY')
+            ) {
+                $opciones[PDO::MYSQL_ATTR_SSL_KEY] = db_ssl_key;
+            }
+
+            if (defined('PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT')) {
+                $opciones[PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT] = (bool)db_ssl_verify;
+            }
+        }
+
+        return new PDO($dsn, $this->user, $this->pass, $opciones);
+    }
+
     // Conexión a base de datos principal
     public function connectionSistema()
     {
         try {
-            $pdo = new PDO("mysql:host={$this->host};dbname={$this->dbname}", $this->user, $this->pass);
-            $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-            return $pdo;
+            return $this->crearConexion($this->dbname);
         } catch (PDOException $e) {
             die("Error en conexión a bd_sistema: " . $e->getMessage());
         }
@@ -31,9 +68,7 @@ class Db
     public function connectionSegurity()
     {
         try {
-            $pdo = new PDO("mysql:host={$this->host};dbname={$this->dbsegname}", $this->user, $this->pass);
-            $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-            return $pdo;
+            return $this->crearConexion($this->dbsegname);
         } catch (PDOException $e) {
             die("Error en conexión a bd_reportes: " . $e->getMessage());
         }

@@ -227,6 +227,99 @@ tests/citas_endpoint_probe.php
 
 ---
 
+## VPS-3.3 — TLS entre PHP y MariaDB
+
+**Estado:** código listo; pendiente de configurar y verificar en el VPS.
+
+### Qué se agregó
+
+- `src/modelos/Db.php` agrega opciones TLS a PDO cuando `DB_SSL_CA` está definido:
+  - `MYSQL_ATTR_SSL_CA`
+  - `MYSQL_ATTR_SSL_CERT` / `MYSQL_ATTR_SSL_KEY` si se configuran
+  - `MYSQL_ATTR_SSL_VERIFY_SERVER_CERT` según `DB_SSL_VERIFY`
+- Si `DB_SSL_CA` está vacío, la conexión local sigue funcionando igual que antes.
+- `database/verificar_tls_db.php` muestra versión, `have_ssl`, `Ssl_cipher` y `require_secure_transport`. Con `--strict` falla si no hay TLS o si no se exige conexión segura.
+
+### Variables en `.env` del VPS
+
+```env
+DB_SSL_CA=/etc/mysql/certs/ca.pem
+DB_SSL_VERIFY=true
+# Opcional si el servidor exige certificado de cliente:
+# DB_SSL_CERT=/etc/mysql/certs/client-cert.pem
+# DB_SSL_KEY=/etc/mysql/certs/client-key.pem
+```
+
+### Certificados de ejemplo en el VPS
+
+```bash
+sudo mkdir -p /etc/mysql/certs
+cd /etc/mysql/certs
+
+sudo openssl genrsa -out ca-key.pem 4096
+sudo openssl req -new -x509 -nodes -days 3650 -key ca-key.pem -out ca.pem \
+  -subj "/CN=CEMJR-CA"
+
+sudo openssl genrsa -out server-key.pem 4096
+sudo openssl req -new -key server-key.pem -out server-req.pem \
+  -subj "/CN=localhost"
+
+sudo openssl x509 -req -in server-req.pem -days 3650 \
+  -CA ca.pem -CAkey ca-key.pem -set_serial 01 -out server-cert.pem \
+  -extfile <(printf "subjectAltName=DNS:localhost,IP:127.0.0.1")
+
+sudo chown mysql:mysql /etc/mysql/certs/*
+sudo chmod 600 /etc/mysql/certs/*key.pem
+```
+
+### Configuración de MariaDB
+
+Archivo recomendado: `/etc/mysql/mariadb.conf.d/99-ssl.cnf` o `/etc/my.cnf.d/99-ssl.cnf` según la instalación.
+
+```ini
+[mysqld]
+ssl-ca=/etc/mysql/certs/ca.pem
+ssl-cert=/etc/mysql/certs/server-cert.pem
+ssl-key=/etc/mysql/certs/server-key.pem
+require_secure_transport=ON
+```
+
+Reiniciar:
+
+```bash
+sudo systemctl restart mariadb
+# o: sudo systemctl restart mysql
+```
+
+Exigir SSL al usuario de la aplicación:
+
+```sql
+ALTER USER 'cemjr_app'@'localhost' REQUIRE SSL;
+ALTER USER 'cemjr_app'@'127.0.0.1' REQUIRE SSL;
+ALTER USER 'cemjr_app'@'::1' REQUIRE SSL;
+FLUSH PRIVILEGES;
+```
+
+### Verificación
+
+En el VPS:
+
+```bash
+php database/verificar_tls_db.php --strict
+```
+
+Debe mostrar `Ssl_cipher` con un valor y `require_secure_transport: ON`.
+
+Probar que sin TLS se rechaza:
+
+```bash
+mysql --ssl=0 -u cemjr_app -p -e "SELECT 1"
+```
+
+Debe fallar. Si MariaDB es 10.4 y no tiene `require_secure_transport`, usar `REQUIRE SSL` por usuario y documentar la limitación; el script lo indicará como “no disponible”.
+
+---
+
 ## VPS-BACKUP — Copia externa y descarga al PC
 
 **Estado:** implementado en código; pendiente de verificación en el VPS.
