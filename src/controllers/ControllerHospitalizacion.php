@@ -715,6 +715,11 @@ function enviarAFacturar()
         $modeloHosp->setIdH(unhashId($_POST['idH'] ?? ''));
         $modeloHosp->setFechaHoraFinal(date("Y-m-d H:i:s"));
         $modeloHosp->setTarifaHoraME($_POST['tarifaHoraME'] ?? '');
+
+        // Solo se usa como respaldo si la tasa oficial no está disponible.
+        if (isset($_POST['tarifaHora']) && is_numeric($_POST['tarifaHora'])) {
+            $modeloHosp->setTarifaHora($_POST['tarifaHora']);
+        }
         $modeloHosp->setHistorial($_POST['historialEnF'] ?? '');
         $modeloHosp->setSintomasId(isset($_POST["sintomas"]) ? array_map('unhashId', (array)$_POST["sintomas"]) : []);
         $modeloHosp->setPatologiasId(isset($_POST["patologias"]) ? array_map('unhashId', (array)$_POST["patologias"]) : []);
@@ -725,7 +730,10 @@ function enviarAFacturar()
         $modeloHosp->setSeveridad($_POST["severidad"] ?? '');
 
         $resultado = $modeloHosp->facturarH();
-        if (is_array($resultado) && ($resultado[0] ?? null) === 'exito') {
+        if (
+            $resultado === 'exito'
+            || (is_array($resultado) && ($resultado[0] ?? null) === 'exito')
+        ) {
             echo json_encode(['ok' => true, 'message' => 'Alta médica guardada.']);
             return;
         }

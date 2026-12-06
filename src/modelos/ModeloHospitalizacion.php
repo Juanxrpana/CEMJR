@@ -1009,7 +1009,7 @@ class ModeloHospitalizacion extends ModelBase
             }
 
             $this->commit();
-            return "exito";
+            return ["exito"];
         } catch (\Throwable $e) {
             $this->rollBack();
             throw $e;

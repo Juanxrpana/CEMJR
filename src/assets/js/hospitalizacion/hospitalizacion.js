@@ -486,8 +486,8 @@ const search_paciente = async (cedula) => {
       if (nombreApellidoInfor) nombreApellidoInfor.innerText = nombreApellido;
       if (diagnosticoInfor) diagnosticoInfor.innerText = "";
       // recolecto el id del paciente
-      document.getElementById("input-id-paciente").value =
-        resultado.id_paciente;
+      const inputIdPaciente = document.getElementById("input-id-paciente");
+      if (inputIdPaciente) inputIdPaciente.value = resultado.id_paciente;
       parrafoNoP.classList.toggle("d-none", true);
       btnInformacionPaciente.classList.toggle("d-none", false);
       contenedorForm.classList.toggle("d-none", false);
@@ -512,14 +512,26 @@ const search_paciente = async (cedula) => {
 
     parrafoNoP.innerText = "";
     parrafoNoP.innerText = "El paciente no esta registrado.";
-    document.getElementById("input-id-paciente").value = "";
+    const inputIdPaciente = document.getElementById("input-id-paciente");
+    if (inputIdPaciente) inputIdPaciente.value = "";
 
     btn_open_modal_paciente.classList.remove("d-none");
 
-    btn_open_modal_paciente.addEventListener("click", function () {
-      document.querySelector("#cedula").value =
-        document.querySelector("#bt").value;
-    });
+    if (btn_open_modal_paciente) {
+      btn_open_modal_paciente.addEventListener("click", function () {
+        const cedulaBuscada =
+          document.querySelector("#input_cedula_paciente")?.value ||
+          document.querySelector("#bt")?.value ||
+          "";
+        const cedulaDestino =
+          document.querySelector("#cedulaPaciente") ||
+          document.querySelector("#cedula");
+
+        if (cedulaDestino) {
+          cedulaDestino.value = cedulaBuscada;
+        }
+      });
+    }
     parrafoNoP.classList.toggle("d-none", false);
     btnInformacionPaciente.classList.toggle("d-none", true);
     contenedorForm.classList.toggle("d-none", true);
@@ -1750,7 +1762,7 @@ if (formEnviarFactura) {
     e.preventDefault();
 
     if (!verificarFormularioEF || verificarFormularioEF()) {
-      const idH = document.querySelector("#idH").value;
+      const idH = document.querySelector("#idH")?.value || "";
       try {
         await envioFSaveControl();
         formEnviarFactura.reset();
