@@ -77,7 +77,7 @@
 
 <!-- modales -->
 <div class="modal fade" id="modalBaseDatos" tabindex="-1" aria-labelledby="modalBaseDatosLabel" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable" style="max-width: 95vw;">
         <div class="tamaño-modal modal-content">
             <div class="modal-header">
                 <h5 class="modal-title fs-4 fw-bold" id="exampleModalLabelPaciente">Seleccionar Base de Datos</h5>

@@ -102,6 +102,14 @@ addEventListener("DOMContentLoaded", function () {
 
   const cargarRespaldos = async () => {
     try {
+      if (!document.querySelector("#datosTableVps")) {
+        alertError(
+          "Error",
+          "La vista de mantenimiento está desactualizada. Recargue con Ctrl + F5.",
+        );
+        return;
+      }
+
       const resultado = await executePetition(
         url + "/listarRespaldosMantenimiento/",
         "GET",

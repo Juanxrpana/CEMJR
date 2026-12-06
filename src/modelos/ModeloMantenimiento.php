@@ -721,11 +721,13 @@ class ModeloMantenimiento extends ModelBase
 			$remoto = 'midi-crypt';
 		}
 
+		// Normaliza "remote:/ruta" y "remote:ruta" al mismo formato.
 		if (strpos($remoto, ':') !== false) {
-			return rtrim($remoto, '/');
+			[$nombreRemoto, $rutaRemoto] = explode(':', $remoto, 2);
+			return rtrim($nombreRemoto, ':') . ':' . ltrim($rutaRemoto, '/');
 		}
 
-		return rtrim($remoto, ':') . ':/' . trim($ruta, '/');
+		return rtrim($remoto, ':') . ':' . ltrim($ruta, '/');
 	}
 
 	private function getDirectorioImportados(string $backupRuta): string

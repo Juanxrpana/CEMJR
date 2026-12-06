@@ -455,6 +455,30 @@ El módulo de Mantenimiento ahora separa los respaldos en tres orígenes:
 - La nube no se expone por URL: el servidor lista con `rclone lsjson` y descarga con `rclone copyto`.
 - Se aceptan `.zip` y `.sql.gz`; los `.sql.gz` se verifican con su `.sha256` antes de descomprimir.
 - Tamaño máximo de importación: **256 MB** (`BACKUP_UPLOAD_MAX_MB` en `.env`).
+
+### rclone para el usuario `www`
+
+El cron corre como `root`, pero la web corre como `www`. Si `midi-crypt` solo está en `/root/.config/rclone/rclone.conf`, la pestaña **Nube** sale vacía. Hay que dejar una copia legible por `www`:
+
+```bash
+sudo mkdir -p /home/www/.config/rclone
+sudo cp /root/.config/rclone/rclone.conf /home/www/.config/rclone/rclone.conf
+sudo cp /root/.config/rclone/rclone.conf /home/www/.rclone.conf
+sudo chown -R www:www /home/www/.config/rclone /home/www/.rclone.conf
+sudo chmod 700 /home/www/.config/rclone
+sudo chmod 600 /home/www/.config/rclone/rclone.conf /home/www/.rclone.conf
+
+sudo -u www rclone lsf midi-crypt:midi/db --files-only | tail -n 10
+```
+
+Y en `.env`:
+
+```env
+RCLONE_REMOTE=midi-crypt
+RCLONE_BD_PATH=midi/db
+```
+
+Sin la barra inicial en `midi/db`.
 - En PHP debe existir al menos:
 
 ```ini
