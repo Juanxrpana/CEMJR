@@ -249,6 +249,7 @@ ERROR 1045 (28000): Access denied for user 'cemjr_app'@'localhost' (using passwo
 - Configuración TLS en `/etc/my.cnf`, dentro de `[mysqld]`.
 - `.env`: `DB_HOST=127.0.0.1`, `DB_SSL_CA=/www/server/mysql/certs/ca.pem`, `DB_SSL_VERIFY=true`.
 - `cemjr_app` en `localhost`, `127.0.0.1` y `::1` con `REQUIRE SSL`.
+- Con TLS activo, la **exportación y restauración de la BD desde Mantenimiento funcionaron** (probado por el responsable, 2026-12-06), lo que valida el ajuste del CLI.
 
 ### Corrección derivada: CLI de mantenimiento
 
