@@ -39,6 +39,7 @@ function entradasConPrecioBs(array $entradas): array
 
 function entradasAjax()
 {
+	declararCabeceraJson();
 	if (empty($_GET)) {
 		http_response_code(409);
 		echo json_encode(['ok' => false, 'error' => "Error al realizar la petición :("]);
@@ -99,6 +100,7 @@ function papelera($parametro)
 
 function entradasPapeleraAjax()
 {
+	declararCabeceraJson();
 	if (empty($_GET)) {
 		http_response_code(409);
 		echo json_encode(['ok' => false, 'error' => "Error al realizar la petición :("]);
@@ -147,6 +149,7 @@ function entradasPapeleraAjax()
 
 function proveedoresEditar()
 {
+	declararCabeceraJson();
 	$modeloEntrada = new ModeloEntrada();
 	$sanetizar = new ModeloSanetizarJSON();
 	$sanetizar->setHashKeys(['id_proveedor']);
@@ -158,6 +161,7 @@ function proveedoresEditar()
 
 function guardar()
 {
+	declararCabeceraJson();
 	if (empty($_POST)) {
 		http_response_code(409);
 		echo json_encode(['ok' => false, 'error' => "Error  al realizar la peticion :("]);
@@ -240,6 +244,7 @@ function guardar()
 
 function eliminar()
 {
+	declararCabeceraJson();
 	try {
 		// $headers = getallheaders();
 		$csrf_token = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? $_POST['csrf_token'] ?? null;
@@ -296,6 +301,7 @@ function eliminar()
 
 function editar()
 {
+	declararCabeceraJson();
 	if (empty($_POST)) {
 		http_response_code(409);
 		echo json_encode(['ok' => false, 'error' => "Error  al realizar la peticion :("]);
@@ -375,6 +381,7 @@ function editar()
 
 function entradaInsumo()
 {
+	declararCabeceraJson();
 	try {
 		if (!isset($_GET['id_insumo']) || !esHashIdValido((string)$_GET['id_insumo'])) {
 			http_response_code(409);

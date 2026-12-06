@@ -26,6 +26,7 @@ function proveedores($parametro)
 
 function proveedoresAjax()
 {
+	declararCabeceraJson();
 	if (empty($_GET)) {
 		proveedoresResponderError(409, 'Error al realizar la petición :(');
 	}
@@ -71,6 +72,7 @@ function papelera($parametro)
 
 function proveedoresPapeleraAjax()
 {
+	declararCabeceraJson();
 	if (empty($_GET)) {
 		proveedoresResponderError(409, 'Error al realizar la petición :(');
 	}
@@ -110,6 +112,7 @@ function proveedoresPapeleraAjax()
 
 function insertar()
 {
+	declararCabeceraJson();
 	if (empty($_POST)) {
 		http_response_code(409);
 		echo json_encode(['ok' => false, 'error' => "Error  al realizar la peticion :("]);
@@ -173,6 +176,7 @@ function insertar()
 // eliminación logica
 function update()
 {
+	declararCabeceraJson();
 	try {
 		// $headers = getallheaders();
 		$csrf_token = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? $_POST['csrf_token'] ?? null;
@@ -230,6 +234,7 @@ function update()
 
 function editar()
 {
+	declararCabeceraJson();
 	if (empty($_POST)) {
 		http_response_code(409);
 		echo json_encode(['ok' => false, 'error' => "Error  al realizar la peticion :("]);
