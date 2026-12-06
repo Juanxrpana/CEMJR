@@ -28,6 +28,8 @@ inconsistentes. Haz un respaldo antes:
 | 004 | `004_usuario_app_y_trigger_enfermo.sql` | Crea el usuario de aplicación `cemjr_app` (no root) con permisos sobre `bd` y `segurity`, y crea el trigger `ENFERMO`, inverso al trigger `SALUDABLE`: marca al paciente como `ENFERMO` cuando la visita no registra un alta médica ni indica que está sano. |
 | 005 | `005_permisos_respaldo_cemjr_app.sql` | Otorga a `cemjr_app` `SELECT` sobre `mysql.proc` para que `mysqldump --routines` pueda incluir procedimientos y funciones almacenadas en los respaldos. |
 | 006 | `006_usuario_y_permisos_respaldo.sql` | Consolida la creación de `cemjr_app` y todos sus permisos, incluidos los globales de respaldo y `SELECT ON mysql.proc`. Es idempotente y sirve para instalaciones nuevas o para asegurar el usuario antes de habilitar los respaldos. |
+| 007 | `007_patologia_unica_y_trigger_enfermo.sql` | Evita patologías duplicadas por paciente/día con `fecha_dia` + `uq_patologia_paciente_dia`; conserva una copia de los duplicados y recrea el trigger `ENFERMO` en una sola sentencia. |
+| 008 | `008_hospitalizacion_control.sql` | Agrega `hospitalizacion.control_id_control` con FK a `control` para asociar cada hospitalización con su control clínico. Las filas antiguas quedan `NULL` y usan el fallback del modelo. |
 
 ## Notas sobre la 006
 
@@ -49,6 +51,18 @@ inconsistentes. Haz un respaldo antes:
 - Sustituye `CAMBIAR_ESTA_CLAVE` por una clave fuerte antes de ejecutar el script y guarda esa misma clave en el `.env` local (`DB_USER=cemjr_app`, `DB_PASS=...`).
 - No subas la clave real al repositorio. El archivo de migración debe conservar el marcador.
 - El trigger `ENFERMO` se dispara `AFTER INSERT` sobre `control`, igual que `SALUDABLE`. Si el diagnóstico contiene `alta médica` (con o sin tilde), `SALUDABLE` deja al paciente como `SALUDABLE` y `ENFERMO` no lo modifica. En cualquier otro diagnóstico no vacío, el paciente pasa a `ENFERMO` (es el inverso exacto del alta médica).
+
+## Notas sobre la 007
+
+- Antes de crear el índice único, copia los duplicados a `patologiadepaciente_dup_backup` y conserva el registro más antiguo de cada combinación paciente/patología/día.
+- `fecha_dia` es una columna generada desde `fecha_registro`; así el índice único funciona aunque `fecha_registro` sea `DATETIME`.
+- El trigger `ENFERMO` se recrea con una sola sentencia para evitar problemas de `DELIMITER` en phpMyAdmin.
+- Aplicar en staging/VPS con respaldo previo de `patologiadepaciente`.
+
+## Notas sobre la 008
+
+- Agrega `hospitalizacion.control_id_control`; las hospitalizaciones antiguas quedan con `NULL` y el modelo usa el último control como fallback.
+- No borra controles ni hospitalizaciones.
 
 ## Notas sobre la 002
 

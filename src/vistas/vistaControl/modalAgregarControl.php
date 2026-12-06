@@ -102,7 +102,7 @@
                             <p class="error-msg fw-bold p-error-validaciones d-none">la edad no es correcta</p>
                         </div>
 
-                        <label class="label-custom">Seleccione el servicio médico</label>
+                        <label class="label-custom">Seleccione nivel de severidad</label>
 
                         <div class="campo-custom">
                             <div class="input-custom">

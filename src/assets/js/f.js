@@ -2429,18 +2429,18 @@ addEventListener("DOMContentLoaded", async function () {
       const cedula = (inputCedulaPaciente?.value ?? "").trim().toUpperCase();
 
       if (modoFacturacion === "cliente") {
-        if (!/^[1-9][0-9]{6,7}$/.test(cedula)) {
-          alertError("Error", "Ingrese una cédula válida de 7 u 8 dígitos del cliente.");
+        if (!/^[1-9][0-9]{5,7}$/.test(cedula)) {
+          alertError("Error", "Ingrese una cédula válida de 6 a 8 dígitos del cliente.");
           return;
         }
         buscarCliente(formularioPaciente);
         return;
       }
 
-      if (!/^[1-9][0-9]{6,7}(-R[0-9]{1,2})?$/.test(cedula)) {
+      if (!/^[1-9][0-9]{5,7}(-R[0-9]{1,2})?$/.test(cedula)) {
         alertError(
           "Error",
-          "Ingrese una cédula válida de 7 u 8 dígitos (o la referencia -R de un menor).",
+          "Ingrese una cédula válida de 6 a 8 dígitos (o la referencia -R de un menor).",
         );
         return;
       }

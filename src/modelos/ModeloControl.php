@@ -264,7 +264,10 @@ class ModeloControl extends ModelBase
 
 			// El controlador manda [null] cuando no se marcó ningún check:
 			// se filtran para no intentar insertar NULL en columnas NOT NULL.
-			$patologias = array_filter((array)$this->getPatologias(), fn($p) => $p !== null && $p !== '');
+			$patologias = array_values(array_unique(array_filter(
+				(array)$this->getPatologias(),
+				fn($p) => $p !== null && $p !== ''
+			)));
 			if (!empty($patologias)) {
 				foreach ($patologias as $patologia) {
 					$data = [
@@ -272,7 +275,7 @@ class ModeloControl extends ModelBase
 						'id_patologia'   => $patologia,
 						'fecha_registro' => $fechaHoy
 					];
-					$sql = "INSERT INTO patologiadepaciente (id_paciente, id_patologia, fecha_registro) VALUES (:id_paciente, :id_patologia, :fecha_registro)";
+					$sql = "INSERT INTO patologiadepaciente (id_paciente, id_patologia, fecha_registro) VALUES (:id_paciente, :id_patologia, :fecha_registro) ON DUPLICATE KEY UPDATE fecha_registro = VALUES(fecha_registro)";
 					$this->setSQL($sql);
 					$this->create($data);
 				}

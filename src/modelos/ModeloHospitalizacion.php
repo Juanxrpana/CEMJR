@@ -544,8 +544,18 @@ class ModeloHospitalizacion extends ModelBase
                 'historial' => $this->getHistorial(),
                 'severidad' => $this->getSeveridad(),
             ];
-            //devuelve el id de la hospitalización.
-            $this->create($data);
+            $idControlHospitalizacion = (int)$this->create($data);
+
+            if ($idControlHospitalizacion <= 0) {
+                throw new \DomainException("No se pudo crear el control de la hospitalización.");
+            }
+
+            // Guardar la relación directa hospitalización -> control.
+            $this->setSQL("UPDATE hospitalizacion SET control_id_control = :control_id_control WHERE id_hospitalizacion = :id");
+            $this->update(
+                ['control_id_control' => $idControlHospitalizacion],
+                $idHospitalizacion
+            );
 
 
             $sql = "SELECT * from hospitalizacion where id_hospitalizacion=:id_hospitalizacion";
@@ -579,13 +589,28 @@ class ModeloHospitalizacion extends ModelBase
 
     public function datosControl()
     {
-        // consulta el id del control
-        $sql = "SELECT con.id_control, con.id_paciente FROM control con INNER JOIN hospitalizacion h ON h.id_paciente = con.id_paciente WHERE h.id_hospitalizacion = :idHosp ORDER by con.id_control DESC LIMIT 1;";
+        // 1. Relación directa: hospitalizaciones nuevas.
+        $sql = "SELECT con.id_control, con.id_paciente
+                FROM hospitalizacion h
+                INNER JOIN control con ON con.id_control = h.control_id_control
+                WHERE h.id_hospitalizacion = :idHosp
+                LIMIT 1";
         $this->setSQL($sql);
-        $data = [
-            'idHosp' => $this->getIdH(),
-        ];
-        return $this->search($data, false);
+        $control = $this->search(['idHosp' => $this->getIdH()], false);
+
+        if (!empty($control['id_control'])) {
+            return $control;
+        }
+
+        // 2. Fallback para hospitalizaciones antiguas sin relación directa.
+        $sql = "SELECT con.id_control, con.id_paciente
+                FROM control con
+                INNER JOIN hospitalizacion h ON h.id_paciente = con.id_paciente
+                WHERE h.id_hospitalizacion = :idHosp
+                ORDER BY con.id_control DESC
+                LIMIT 1";
+        $this->setSQL($sql);
+        return $this->search(['idHosp' => $this->getIdH()], false);
     }
 
 
@@ -605,6 +630,10 @@ class ModeloHospitalizacion extends ModelBase
             }
             // consulta el id del control
             $idControl = $this->datosControl();
+
+            if (empty($idControl['id_control'])) {
+                throw new \DomainException("No se encontró el control asociado a la hospitalización.");
+            }
 
 
             // editar control
@@ -910,6 +939,10 @@ class ModeloHospitalizacion extends ModelBase
 
             $datosControl = $this->datosControl();
 
+            if (empty($datosControl['id_control'])) {
+                throw new \DomainException("No se encontró el control asociado a la hospitalización.");
+            }
+
             $sql = 'UPDATE control SET medicamentosRecetados = :indicaciones, historiaclinica = :historial, diagnostico = :diagnostico, fechaRegreso = :fechaRegreso, nota = :nota, severidad = :severidad WHERE id_control = :id;';
             $this->setSQL($sql);
             $data = [
@@ -922,13 +955,16 @@ class ModeloHospitalizacion extends ModelBase
             ];
             $this->update($data, $datosControl["id_control"]);
 
-            $patologias = $this->getPatologiasId();
+            $patologias = array_values(array_unique(array_filter(
+                (array)$this->getPatologiasId(),
+                fn($p) => $p !== null && $p !== ''
+            )));
             if ($patologias) {
 
                 // primero se registra la patologia del paciente
                 foreach ($patologias as $patologia) {
 
-                    $sql = "INSERT INTO patologiadepaciente(id_paciente, id_patologia, fecha_registro) VALUES (:id_paciente, :id_patologia, NOW())";
+                    $sql = "INSERT INTO patologiadepaciente(id_paciente, id_patologia, fecha_registro) VALUES (:id_paciente, :id_patologia, NOW()) ON DUPLICATE KEY UPDATE fecha_registro = VALUES(fecha_registro)";
                     $this->setSQL($sql);
                     $data = [
                         'id_paciente' => $datosControl["id_paciente"],

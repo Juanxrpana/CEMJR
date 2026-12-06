@@ -1296,8 +1296,8 @@ class ModeloFactura extends ModelBase
 
 	public function setCedula($cedula)
 	{
-		if (!is_scalar($cedula) || !preg_match("/^[1-9][0-9]{6,7}(-R[0-9]{1,2})?$/", (string)$cedula)) {
-			throw new \InvalidArgumentException("La cédula debe contener entre 7 y 8 dígitos.");
+		if (!is_scalar($cedula) || !preg_match("/^[1-9][0-9]{5,7}(-R[0-9]{1,2})?$/", (string)$cedula)) {
+			throw new \InvalidArgumentException("La cédula debe contener entre 6 y 8 dígitos.");
 		}
 		$this->cedula = (string)$cedula;
 	}

@@ -618,6 +618,21 @@ class ModeloCita extends ModelBase
 		return date('H:i:s', strtotime($entrada . ' +1 hour'));
 	}
 
+	/**
+	 * Devuelve un mensaje funcional para una colisión de cita.
+	 * El índice único `uq_cita_slot_activo` puede lanzar 1062 si dos
+	 * usuarios compiten por la misma franja después del SELECT.
+	 */
+	private function mensajeErrorCita(\Throwable $e): string
+	{
+		if ($e instanceof \PDOException && (int)($e->errorInfo[1] ?? 0) === 1062) {
+			return "Ese horario acaba de ser ocupado. Elija otro.";
+		}
+
+		error_log('Error de cita: ' . $e->getMessage());
+		return "No se pudo completar la operación. Intente nuevamente.";
+	}
+
 	private function reservar()
 	{
 		try {
@@ -688,9 +703,9 @@ class ModeloCita extends ModelBase
 			// Se retorna el ID de la reserva para que el controlador lo hashe
 			// y el JS pueda enviarlo como "id_cita_anterior" si cambia de opinión
 			return ["exito", $idCitaGenerada];
-		} catch (\Exception $e) {
+		} catch (\Throwable $e) {
 			$this->rollBack();
-			return $e->getMessage();
+			return $this->mensajeErrorCita($e);
 		}
 	}
 
@@ -749,9 +764,9 @@ class ModeloCita extends ModelBase
 
 			$this->commit();
 			return ["exito", $dataUpdate];
-		} catch (\Exception $e) {
+		} catch (\Throwable $e) {
 			$this->rollBack();
-			return $e->getMessage();
+			return $this->mensajeErrorCita($e);
 		}
 	}
 
@@ -840,8 +855,8 @@ class ModeloCita extends ModelBase
 			$this->update($data, $this->getIdCita());
 
 			return ["exito", $data];
-		} catch (\Exception $e) {
-			return $e->getMessage();
+		} catch (\Throwable $e) {
+			return $this->mensajeErrorCita($e);
 		}
 	}
 

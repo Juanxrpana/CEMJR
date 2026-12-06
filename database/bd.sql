@@ -552,18 +552,12 @@ END IF
 $$
 DELIMITER ;
 
-DELIMITER $$
 CREATE TRIGGER `ENFERMO` AFTER INSERT ON `control` FOR EACH ROW
-BEGIN
-    IF TRIM(COALESCE(NEW.diagnostico, '')) <> ''
-       AND NEW.diagnostico NOT LIKE '%alta m%dica%'
-    THEN
-        UPDATE paciente SET estado_salud = 'ENFERMO'
-        WHERE id_paciente = NEW.id_paciente;
-    END IF;
-END
-$$
-DELIMITER ;
+UPDATE `paciente`
+   SET `estado_salud` = 'ENFERMO'
+ WHERE `id_paciente` = NEW.`id_paciente`
+   AND TRIM(COALESCE(NEW.`diagnostico`, '')) <> ''
+   AND NEW.`diagnostico` NOT LIKE '%alta m%dica%';
 
 -- --------------------------------------------------------
 
@@ -795,7 +789,8 @@ CREATE TABLE `hospitalizacion` (
   `id_paciente` int(11) NOT NULL,
   `fecha_hora_final` datetime DEFAULT NULL,
   `estado` varchar(25) CHARACTER SET latin1 COLLATE latin1_swedish_ci NOT NULL,
-  `personal_id_personal` int(11) NOT NULL
+  `personal_id_personal` int(11) NOT NULL,
+  `control_id_control` int(11) DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
@@ -1087,7 +1082,8 @@ CREATE TABLE `patologiadepaciente` (
   `id_patologiaDePaciente` int(11) NOT NULL,
   `id_paciente` int(11) DEFAULT NULL,
   `id_patologia` int(11) DEFAULT NULL,
-  `fecha_registro` datetime NOT NULL
+  `fecha_registro` datetime NOT NULL,
+  `fecha_dia` date GENERATED ALWAYS AS (cast(`fecha_registro` as date)) STORED
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
@@ -1689,7 +1685,8 @@ ALTER TABLE `hospitalizacion`
   ADD PRIMARY KEY (`id_hospitalizacion`),
   ADD KEY `id_control` (`id_paciente`),
   ADD KEY `id_paciente` (`id_paciente`),
-  ADD KEY `personal_id_personal` (`personal_id_personal`);
+  ADD KEY `personal_id_personal` (`personal_id_personal`),
+  ADD KEY `fk_hospitalizacion_control` (`control_id_control`);
 
 --
 -- Indices de la tabla `insumo`
@@ -1736,10 +1733,22 @@ ALTER TABLE `patologia`
 --
 -- Indices de la tabla `patologiadepaciente`
 --
+-- La tabla puede traer duplicados históricos en el dump. Se conserva el
+-- registro más antiguo por paciente/patología/día antes de crear el índice
+-- único `uq_patologia_paciente_dia`.
+DELETE p1
+FROM `patologiadepaciente` p1
+INNER JOIN `patologiadepaciente` p2
+    ON p1.`id_paciente` = p2.`id_paciente`
+   AND p1.`id_patologia` = p2.`id_patologia`
+   AND DATE(p1.`fecha_registro`) = DATE(p2.`fecha_registro`)
+   AND p1.`id_patologiaDePaciente` > p2.`id_patologiaDePaciente`;
+
 ALTER TABLE `patologiadepaciente`
   ADD PRIMARY KEY (`id_patologiaDePaciente`),
   ADD KEY `id_paciente` (`id_paciente`),
-  ADD KEY `id_patologia` (`id_patologia`);
+  ADD KEY `id_patologia` (`id_patologia`),
+  ADD UNIQUE KEY `uq_patologia_paciente_dia` (`id_paciente`,`id_patologia`,`fecha_dia`);
 
 --
 -- Indices de la tabla `personal`
@@ -2006,7 +2015,8 @@ ALTER TABLE `horarioydoctor`
 --
 ALTER TABLE `hospitalizacion`
   ADD CONSTRAINT `hospitalizacion_ibfk_1` FOREIGN KEY (`id_paciente`) REFERENCES `paciente` (`id_paciente`),
-  ADD CONSTRAINT `hospitalizacion_ibfk_2` FOREIGN KEY (`personal_id_personal`) REFERENCES `personal` (`id_personal`);
+  ADD CONSTRAINT `hospitalizacion_ibfk_2` FOREIGN KEY (`personal_id_personal`) REFERENCES `personal` (`id_personal`),
+  ADD CONSTRAINT `fk_hospitalizacion_control` FOREIGN KEY (`control_id_control`) REFERENCES `control` (`id_control`) ON DELETE SET NULL ON UPDATE CASCADE;
 
 --
 -- Filtros para la tabla `insumodehospitalizacion`
