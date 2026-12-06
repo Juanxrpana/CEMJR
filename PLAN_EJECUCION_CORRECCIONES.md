@@ -143,7 +143,7 @@ Fecha:
 | **CM-01** | P0 | **FALTA** | `editarControlDB()` debe validar que el control sea el último del paciente y del médico que edita. | Médico A intenta editar por POST el control de B: 403/409. La UI no es la única barrera. | Backend |
 | **CM-02** | P1 | **FALTA** | `mostrarSPAll`/`mostrarPPAll` deben validar propietario, rol y pertenencia. | A pide el `id_control` de B: 403/409, sin datos. | Backend |
 | **CM-03** | P1 | **FALTA** | Capturar hash inválido/segmento ausente en `mostrarSPAll`/`mostrarPPAll`/`mostrarSP`. | Hash inválido: 409/404 JSON, no 500 vacío. | Backend |
-| **CM-05** | P1 | **FALTA** | `mostrarPatologiaP()` debe unir por `id_control`, no por `fecha_registro = fecha_control`. | Paciente con dos controles el mismo día: cada control muestra solo sus patologías. | Backend |
+| **CM-05** | P1 | **HECHO** | `mostrarPatologiaP()` une por `id_control`; migración `016_patologia_por_control.sql` agrega la relación. | Paciente con dos controles el mismo día: cada control muestra solo sus patologías. | Backend |
 | **CM-06** | P2 | **FALTA** | `mostrarDoctor()` no debe agrupar solo por `p.nombre`; usar ID y columnas agregadas. | Dos doctores homónimos aparecen ambos con IDs distintos. | Backend |
 | **CM-07** | P2 | **VERIFICAR** | `agregarSintoma` está mapeado a `editar`, pero el botón se pinta con `guardar`. Alinear equivalencia y UI. | Rol con `guardar` sin `editar`: UI y endpoint deben coincidir. | Backend + Frontend |
 | **CM-08** | P2 | **FALTA** | `eliminarControl` figura en `equivalencias.php` pero no existe en `ControllerControl`. Crear función o retirar equivalencia. | Llamar `/Control/eliminarControl`: existe o desaparece de equivalencias. | Backend |

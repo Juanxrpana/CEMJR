@@ -1129,6 +1129,7 @@ INSERT INTO `patologia` (`id_patologia`, `nombre_patologia`, `estado`) VALUES
 CREATE TABLE `patologiadepaciente` (
   `id_patologiaDePaciente` int(11) NOT NULL,
   `id_paciente` int(11) DEFAULT NULL,
+  `id_control` int(11) DEFAULT NULL,
   `id_patologia` int(11) DEFAULT NULL,
   `fecha_registro` datetime NOT NULL,
   `fecha_dia` date GENERATED ALWAYS AS (cast(`fecha_registro` as date)) STORED
@@ -1222,6 +1223,17 @@ INSERT INTO `patologiadepaciente` (`id_patologiaDePaciente`, `id_paciente`, `id_
 (275, 25, 2, '2026-10-27 00:00:00'),
 (276, 25, 2, '2026-10-27 00:00:00'),
 (277, 25, 2, '2026-10-27 00:00:00');
+
+UPDATE `patologiadepaciente` pdp
+SET pdp.`id_control` = (
+  SELECT c.`id_control`
+  FROM `control` c
+  WHERE c.`id_paciente` = pdp.`id_paciente`
+    AND c.`fecha_control` = DATE(pdp.`fecha_registro`)
+  ORDER BY c.`id_control` DESC
+  LIMIT 1
+)
+WHERE pdp.`id_control` IS NULL;
 
 -- --------------------------------------------------------
 
@@ -1796,7 +1808,8 @@ ALTER TABLE `patologiadepaciente`
   ADD PRIMARY KEY (`id_patologiaDePaciente`),
   ADD KEY `id_paciente` (`id_paciente`),
   ADD KEY `id_patologia` (`id_patologia`),
-  ADD UNIQUE KEY `uq_patologia_paciente_dia` (`id_paciente`,`id_patologia`,`fecha_dia`);
+  ADD KEY `idx_patologia_control` (`id_control`),
+  ADD UNIQUE KEY `uq_patologia_control` (`id_control`,`id_patologia`);
 
 --
 -- Indices de la tabla `personal`
@@ -2085,7 +2098,8 @@ ALTER TABLE `pagodefactura`
 --
 ALTER TABLE `patologiadepaciente`
   ADD CONSTRAINT `id_paciente ` FOREIGN KEY (`id_paciente`) REFERENCES `paciente` (`id_paciente`) ON DELETE CASCADE ON UPDATE CASCADE,
-  ADD CONSTRAINT `id_patologia` FOREIGN KEY (`id_patologia`) REFERENCES `patologia` (`id_patologia`) ON DELETE CASCADE ON UPDATE CASCADE;
+  ADD CONSTRAINT `id_patologia` FOREIGN KEY (`id_patologia`) REFERENCES `patologia` (`id_patologia`) ON DELETE CASCADE ON UPDATE CASCADE,
+  ADD CONSTRAINT `fk_patologia_control` FOREIGN KEY (`id_control`) REFERENCES `control` (`id_control`) ON DELETE CASCADE ON UPDATE CASCADE;
 
 --
 -- Filtros para la tabla `personal`

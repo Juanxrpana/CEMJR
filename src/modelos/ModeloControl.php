@@ -235,7 +235,7 @@ class ModeloControl extends ModelBase
 	public function mostrarPatologiaP()
 	{
 		$data = ['idControl' => $this->getIdControl()];
-		$sql  = "SELECT pat.id_patologia, pat.nombre_patologia FROM control c INNER JOIN paciente p ON c.id_paciente = p.id_paciente INNER JOIN patologiadepaciente pdp ON p.id_paciente = pdp.id_paciente INNER JOIN patologia pat ON pdp.id_patologia = pat.id_patologia WHERE c.id_control = :idControl AND pdp.fecha_registro = c.fecha_control ORDER BY c.fecha_control ASC";
+		$sql  = "SELECT pat.id_patologia, pat.nombre_patologia FROM patologiadepaciente pdp INNER JOIN patologia pat ON pdp.id_patologia = pat.id_patologia WHERE pdp.id_control = :idControl ORDER BY pat.nombre_patologia ASC";
 		$this->setSQL($sql);
 		return $this->search($data);
 	}
@@ -253,7 +253,7 @@ class ModeloControl extends ModelBase
 	public function mostrarPatologiaC()
 	{
 		$data = ['id_paciente' => $this->getIdPaciente()];
-		$sql  = 'SELECT pat.id_patologia, pat.nombre_patologia FROM control c INNER JOIN paciente p ON c.id_paciente = p.id_paciente INNER JOIN patologiadepaciente pdp ON p.id_paciente = pdp.id_paciente INNER JOIN patologia pat ON pdp.id_patologia = pat.id_patologia WHERE c.id_control = (SELECT id_control FROM control WHERE id_paciente = :id_paciente AND estado = "ACT" ORDER BY fecha_control DESC LIMIT 1) AND pdp.fecha_registro = c.fecha_control ORDER BY c.fecha_control ASC';
+		$sql  = 'SELECT pat.id_patologia, pat.nombre_patologia FROM patologiadepaciente pdp INNER JOIN patologia pat ON pdp.id_patologia = pat.id_patologia INNER JOIN control c ON pdp.id_control = c.id_control WHERE c.id_control = (SELECT id_control FROM control WHERE id_paciente = :id_paciente AND estado = "ACT" ORDER BY fecha_control DESC LIMIT 1) ORDER BY pat.nombre_patologia ASC';
 		$this->setSQL($sql);
 		return $this->search($data);
 	}
@@ -301,19 +301,6 @@ class ModeloControl extends ModelBase
 			$this->validarCatalogoActivo($patologias, 'patologia', 'id_patologia', 'patología');
 			$this->validarCatalogoActivo($sintomas, 'sintomas', 'id_sintomas', 'síntoma');
 
-			if (!empty($patologias)) {
-				foreach ($patologias as $patologia) {
-					$data = [
-						'id_paciente'    => $this->getIdPaciente(),
-						'id_patologia'   => $patologia,
-						'fecha_registro' => $fechaHoy
-					];
-					$sql = "INSERT INTO patologiadepaciente (id_paciente, id_patologia, fecha_registro) VALUES (:id_paciente, :id_patologia, :fecha_registro) ON DUPLICATE KEY UPDATE fecha_registro = VALUES(fecha_registro)";
-					$this->setSQL($sql);
-					$this->create($data);
-				}
-			}
-
 			$data = [
 				'idPaciente'   => $this->getIdPaciente(),
 				'idUsuario'    => $this->getIdUsuario(),
@@ -329,6 +316,20 @@ class ModeloControl extends ModelBase
 			$sql = "INSERT INTO control (id_paciente, id_usuario, diagnostico, medicamentosRecetados, fecha_control, fechaRegreso, nota, historiaclinica, estado, severidad) VALUES (:idPaciente, :idUsuario, :diagnostico, :indicaciones, :fecha_control, :fechaRegreso, :nota, :historial, :estado, :severidad)";
 			$this->setSQL($sql);
 			$idControl = $this->create($data);
+
+			if (!empty($patologias)) {
+				foreach ($patologias as $patologia) {
+					$data = [
+						'id_paciente'    => $this->getIdPaciente(),
+						'id_control'     => $idControl,
+						'id_patologia'   => $patologia,
+						'fecha_registro' => $fechaHoy
+					];
+					$sql = "INSERT INTO patologiadepaciente (id_paciente, id_control, id_patologia, fecha_registro) VALUES (:id_paciente, :id_control, :id_patologia, :fecha_registro) ON DUPLICATE KEY UPDATE fecha_registro = VALUES(fecha_registro)";
+					$this->setSQL($sql);
+					$this->create($data);
+				}
+			}
 
 			if (!empty($sintomas)) {
 				foreach ($sintomas as $sintoma) {

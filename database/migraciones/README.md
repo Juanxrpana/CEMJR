@@ -37,6 +37,7 @@ inconsistentes. Haz un respaldo antes:
 | 013 | `013_vistas_security_invoker.sql` | Recrea las vistas de `bd` con `SQL SECURITY INVOKER`, sin `DEFINER=root`, para que una instalación nueva funcione con el usuario de la aplicación. Es idempotente. |
 | 014 | `014_hospitalizacion_decimal.sql` | Cambia `hospitalizacion.total`, `total_MoEx`, `precio_horas` y `precio_horas_MoEx` a `DECIMAL(12,2)`. Es idempotente. |
 | 015 | `015_schema_migrations.sql` | Crea la tabla `schema_migrations` y registra las migraciones 002–015. Es un registro informativo; no sustituye un runner. |
+| 016 | `016_patologia_por_control.sql` | Agrega `patologiadepaciente.id_control`, vincula las patologías existentes con el control del mismo paciente y fecha, reemplaza el índice único por día y crea el índice único por control/patología. |
 
 ## Notas sobre 012–015
 
