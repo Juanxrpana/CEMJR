@@ -31,7 +31,7 @@ class ProveedorEditarTest extends TestCase
     {
         // Se crea un proveedor propio para poder editarlo sin afectar datos reales
         $this->modelo->setNombre("Carlos");
-        $this->modelo->setRif("J122305");
+        $this->modelo->setRif("J-12230500");
         $this->modelo->setTelefono("04243545561");
         $this->modelo->setEmail("CCC12345@gmail.com");
         $this->modelo->setDireccion("El Tocuyo");
@@ -42,8 +42,8 @@ class ProveedorEditarTest extends TestCase
         $this->modelo = new ModeloProveedores();
         $this->modelo->setIdProveedor($this->idCreado);
         $this->modelo->setNombre("Luis Empresa");
-        $this->modelo->setRif("J122305");
-        $this->modelo->setRifRegistrado("J122305");
+        $this->modelo->setRif("J-12230500");
+        $this->modelo->setRifRegistrado("J-12230500");
         $this->modelo->setTelefono("04243545561");
         $this->modelo->setEmail("luis12345@gmail.com");
         $this->modelo->setDireccion("El Tocuyo");

@@ -40,51 +40,57 @@ function entradasConPrecioBs(array $entradas): array
 function entradasAjax()
 {
 	declararCabeceraJson();
-	if (empty($_GET)) {
-		http_response_code(409);
-		echo json_encode(['ok' => false, 'error' => "Error al realizar la petición :("]);
+	try {
+		if (empty($_GET)) {
+			http_response_code(409);
+			echo json_encode(['ok' => false, 'error' => "Error al realizar la petición :("]);
+			exit;
+		}
+
+		$draw = isset($_GET['draw']) ? (int)$_GET['draw'] : 1;
+		$inicio = isset($_GET['start']) ? (int)$_GET['start'] : 0;
+		$limite = isset($_GET['length']) ? (int)$_GET['length'] : 10;
+		$buscar = isset($_GET['search']['value']) ? $_GET['search']['value'] : '';
+
+		$columnasMapeadas = ['nombre', 'proveedor', 'fechaDeIngreso', 'fechaDeVencimiento', 'cantidad_entrada', 'precio_entrada', 'precio_entrada', 'numero_de_lote'];
+
+		$colIndex = isset($_GET['order'][0]['column']) ? (int)$_GET['order'][0]['column'] : 0;
+
+		$ordenDir = isset($_GET['order'][0]['dir']) && in_array(strtoupper($_GET['order'][0]['dir']), ['ASC', 'DESC']) ? strtoupper($_GET['order'][0]['dir']) : 'DESC';
+
+		$ordenColumna = isset($columnasMapeadas[$colIndex]) ? $columnasMapeadas[$colIndex] : 'id_entrada';
+
+		if (!preg_match('/^[a-zA-Z_]+$/', $ordenColumna)) {
+			$ordenColumna = 'id_entrada';
+		}
+
+		$modeloEntrada = new ModeloEntrada();
+		$sanetizar = new ModeloSanetizarJSON();
+		$sanetizar->setHashKeys(['id_entrada', 'id_entradaDeInsumo', 'id_insumo', 'id_proveedor']);
+
+		$entradas = inventarioExigirArray(
+			$modeloEntrada->todasLasEntradas($inicio, $limite, $buscar, $ordenColumna, $ordenDir),
+			'No se pudieron cargar las entradas.'
+		);
+		$entradas = $sanetizar->sanitizeRecursive(entradasConPrecioBs($entradas));
+
+		$totalRegistros = (int)$modeloEntrada->contarTotalEntradas('ACT');
+		$totalFiltrados = !empty($buscar) ? (int)$modeloEntrada->contarTotalEntradas('ACT', $buscar) : $totalRegistros;
+
+		//datos que se le envia al js (esto es estandar de datatable)
+		$response = [
+			"draw" => $draw,
+			"recordsTotal" => $totalRegistros,
+			"recordsFiltered" => $totalFiltrados,
+			"data" => $entradas
+		];
+
+		echo json_encode($response);
 		exit;
+	} catch (\Throwable $e) {
+		error_log('Error en entradasAjax: ' . $e->getMessage());
+		inventarioResponderError(500, 'No se pudieron cargar las entradas.');
 	}
-
-	$draw = isset($_GET['draw']) ? (int)$_GET['draw'] : 1;
-	$inicio = isset($_GET['start']) ? (int)$_GET['start'] : 0;
-	$limite = isset($_GET['length']) ? (int)$_GET['length'] : 10;
-	$buscar = isset($_GET['search']['value']) ? $_GET['search']['value'] : '';
-
-	$columnasMapeadas = ['nombre', 'proveedor', 'fechaDeIngreso', 'fechaDeVencimiento', 'cantidad_entrada', 'precio_entrada', 'precio_entrada', 'numero_de_lote'];
-
-	$colIndex = isset($_GET['order'][0]['column']) ? (int)$_GET['order'][0]['column'] : 0;
-
-	$ordenDir = isset($_GET['order'][0]['dir']) && in_array(strtoupper($_GET['order'][0]['dir']), ['ASC', 'DESC']) ? strtoupper($_GET['order'][0]['dir']) : 'DESC';
-
-	$ordenColumna = isset($columnasMapeadas[$colIndex]) ? $columnasMapeadas[$colIndex] : 'id_entrada';
-
-	if (!preg_match('/^[a-zA-Z_]+$/', $ordenColumna)) {
-		$ordenColumna = 'id_entrada';
-	}
-
-	$modeloEntrada = new ModeloEntrada();
-	$sanetizar = new ModeloSanetizarJSON();
-	$sanetizar->setHashKeys(['id_entrada', 'id_entradaDeInsumo', 'id_insumo', 'id_proveedor']);
-
-	$entradas = $modeloEntrada->todasLasEntradas($inicio, $limite, $buscar, $ordenColumna, $ordenDir);
-	$entradas = entradasConPrecioBs(is_array($entradas) ? $entradas : []);
-	$entradas = $sanetizar->sanitizeRecursive($entradas);
-
-	$totalRegistros = $modeloEntrada->contarTotalEntradas('ACT');
-	$totalFiltrados = !empty($buscar) ? $modeloEntrada->contarTotalEntradas('ACT',$buscar) : $totalRegistros;
-
-	//datos que se le envia al js (esto es estandar de datatable)
-	$response = [
-		"draw" => $draw,
-		"recordsTotal" => $totalRegistros,
-		"recordsFiltered" => $totalFiltrados,
-		"data" => is_array($entradas) ? $entradas : []
-	];
-
-	echo json_encode($response);
-	exit;
-
 }
 
 function papelera($parametro)
@@ -101,60 +107,75 @@ function papelera($parametro)
 function entradasPapeleraAjax()
 {
 	declararCabeceraJson();
-	if (empty($_GET)) {
-		http_response_code(409);
-		echo json_encode(['ok' => false, 'error' => "Error al realizar la petición :("]);
+	try {
+		if (empty($_GET)) {
+			http_response_code(409);
+			echo json_encode(['ok' => false, 'error' => "Error al realizar la petición :("]);
+			exit;
+		}
+
+		$draw = isset($_GET['draw']) ? (int)$_GET['draw'] : 1;
+		$inicio = isset($_GET['start']) ? (int)$_GET['start'] : 0;
+		$limite = isset($_GET['length']) ? (int)$_GET['length'] : 10;
+		$buscar = isset($_GET['search']['value']) ? $_GET['search']['value'] : '';
+
+		$columnasMapeadas = ['nombre', 'proveedor', 'fechaDeIngreso', 'fechaDeVencimiento', 'cantidad_entrada', 'precio_entrada', 'precio_entrada', 'numero_de_lote'];
+
+		$colIndex = isset($_GET['order'][0]['column']) ? (int)$_GET['order'][0]['column'] : 0;
+
+		$ordenDir = isset($_GET['order'][0]['dir']) && in_array(strtoupper($_GET['order'][0]['dir']), ['ASC', 'DESC']) ? strtoupper($_GET['order'][0]['dir']) : 'DESC';
+
+		$ordenColumna = isset($columnasMapeadas[$colIndex]) ? $columnasMapeadas[$colIndex] : 'id_entrada';
+
+		if (!preg_match('/^[a-zA-Z_]+$/', $ordenColumna)) {
+			$ordenColumna = 'id_entrada';
+		}
+
+		$modeloEntrada = new ModeloEntrada();
+		$sanetizar = new ModeloSanetizarJSON();
+		$sanetizar->setHashKeys(['id_entrada', 'id_entradaDeInsumo', 'id_insumo', 'id_proveedor']);
+
+		$entradas = inventarioExigirArray(
+			$modeloEntrada->seleccionarDesactivos($inicio, $limite, $buscar, $ordenColumna, $ordenDir),
+			'No se pudieron cargar las entradas de la papelera.'
+		);
+		$entradas = $sanetizar->sanitizeRecursive(entradasConPrecioBs($entradas));
+
+		$totalRegistros = (int)$modeloEntrada->contarTotalEntradas('DES');
+		$totalFiltrados = !empty($buscar) ? (int)$modeloEntrada->contarTotalEntradas('DES', $buscar) : $totalRegistros;
+
+		//datos que se le envia al js (esto es estandar de datatable)
+		$response = [
+			"draw" => $draw,
+			"recordsTotal" => $totalRegistros,
+			"recordsFiltered" => $totalFiltrados,
+			"data" => $entradas
+		];
+
+		echo json_encode($response);
 		exit;
+	} catch (\Throwable $e) {
+		error_log('Error en entradasPapeleraAjax: ' . $e->getMessage());
+		inventarioResponderError(500, 'No se pudieron cargar las entradas de la papelera.');
 	}
-
-	$draw = isset($_GET['draw']) ? (int)$_GET['draw'] : 1;
-	$inicio = isset($_GET['start']) ? (int)$_GET['start'] : 0;
-	$limite = isset($_GET['length']) ? (int)$_GET['length'] : 10;
-	$buscar = isset($_GET['search']['value']) ? $_GET['search']['value'] : '';
-
-	$columnasMapeadas = ['nombre', 'proveedor', 'fechaDeIngreso', 'fechaDeVencimiento', 'cantidad_entrada', 'precio_entrada', 'precio_entrada', 'numero_de_lote'];
-
-	$colIndex = isset($_GET['order'][0]['column']) ? (int)$_GET['order'][0]['column'] : 0;
-
-	$ordenDir = isset($_GET['order'][0]['dir']) && in_array(strtoupper($_GET['order'][0]['dir']), ['ASC', 'DESC']) ? strtoupper($_GET['order'][0]['dir']) : 'DESC';
-
-	$ordenColumna = isset($columnasMapeadas[$colIndex]) ? $columnasMapeadas[$colIndex] : 'id_entrada';
-
-	if (!preg_match('/^[a-zA-Z_]+$/', $ordenColumna)) {
-		$ordenColumna = 'id_entrada';
-	}
-
-	$modeloEntrada = new ModeloEntrada();
-	$sanetizar = new ModeloSanetizarJSON();
-	$sanetizar->setHashKeys(['id_entrada', 'id_entradaDeInsumo', 'id_insumo', 'id_proveedor']);
-
-	$entradas = $modeloEntrada->seleccionarDesactivos($inicio, $limite, $buscar, $ordenColumna, $ordenDir);
-	$entradas = entradasConPrecioBs(is_array($entradas) ? $entradas : []);
-	$entradas = $sanetizar->sanitizeRecursive($entradas);
-
-	$totalRegistros = $modeloEntrada->contarTotalEntradas('DES');
-	$totalFiltrados = !empty($buscar) ? $modeloEntrada->contarTotalEntradas('DES', $buscar) : $totalRegistros;
-
-	//datos que se le envia al js (esto es estandar de datatable)
-	$response = [
-		"draw" => $draw,
-		"recordsTotal" => $totalRegistros,
-		"recordsFiltered" => $totalFiltrados,
-		"data" => is_array($entradas) ? $entradas : []
-	];
-
-	echo json_encode($response);
-	exit;
 }
 
 function proveedoresEditar()
 {
 	declararCabeceraJson();
-	$modeloEntrada = new ModeloEntrada();
-	$sanetizar = new ModeloSanetizarJSON();
-	$sanetizar->setHashKeys(['id_proveedor']);
-	$respuesta = $sanetizar->sanitizeRecursive($modeloEntrada->selectProveedores());
-	echo json_encode($respuesta);
+	try {
+		$modeloEntrada = new ModeloEntrada();
+		$sanetizar = new ModeloSanetizarJSON();
+		$sanetizar->setHashKeys(['id_proveedor']);
+		$respuesta = inventarioExigirArray(
+			$modeloEntrada->selectProveedores(),
+			'No se pudieron cargar los proveedores.'
+		);
+		echo json_encode($sanetizar->sanitizeRecursive($respuesta));
+	} catch (\Throwable $e) {
+		error_log('Error en proveedoresEditar: ' . $e->getMessage());
+		inventarioResponderError(500, 'No se pudieron cargar los proveedores.');
+	}
 }
 
 
@@ -395,11 +416,17 @@ function entradaInsumo()
 
 		$modeloInsumo->setIdInsumo(unhashId($_GET['id_insumo']));
 		$sanetizar->setHashKeys(['id_entrada', 'id_entradaDeInsumo', 'id_insumo', 'id_proveedor']);
-		$respuesta = $sanetizar->sanitizeRecursive($modeloEntrada->insumosEntrada());
-		echo json_encode($respuesta);
+		$respuesta = inventarioExigirArray(
+			$modeloEntrada->insumosEntrada(),
+			'No se pudieron cargar las entradas del insumo.'
+		);
+		echo json_encode($sanetizar->sanitizeRecursive($respuesta));
 	} catch (InvalidArgumentException $e) {
 		http_response_code(409);
 		echo json_encode(['ok' => false, 'error' => $e->getMessage()]);
 		exit;
+	} catch (\Throwable $e) {
+		error_log('Error en entradaInsumo: ' . $e->getMessage());
+		inventarioResponderError(500, 'No se pudieron cargar las entradas del insumo.');
 	}
 }

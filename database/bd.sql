@@ -1281,10 +1281,10 @@ CREATE TABLE `proveedor` (
 --
 
 INSERT INTO `proveedor` (`id_proveedor`, `nombre`, `rif`, `telefono`, `email`, `direccion`, `estado`) VALUES
-(6, 'Juan Jose', '281500045', '04121338909', 'depanajuaner@gmail.com', 'en su casa', 'ACT'),
-(7, 'Ricardo Perez', '296236571', '04124466999', 'sisisi@gmail.com', 'hfygh', 'ACT'),
-(8, 'Luis Empresa', 'J122334', '0424354556', 'luis12345@gmail.com', 'El Tocuyo', 'ACT'),
-(11, 'Juanx', 'ffreer', '04122323232', 'dix2334antias@gmail.com', 'dffdf', 'ACT');
+(6, 'Juan Jose', 'V-281500045', '04121338909', 'depanajuaner@gmail.com', 'en su casa', 'ACT'),
+(7, 'Ricardo Perez', 'V-296236571', '04124466999', 'sisisi@gmail.com', 'hfygh', 'ACT'),
+(8, 'Luis Empresa', 'J-00122334', '0424354556', 'luis12345@gmail.com', 'El Tocuyo', 'ACT'),
+(11, 'Juanx', 'V-11111111', '04122323232', 'dix2334antias@gmail.com', 'dffdf', 'ACT');
 
 -- --------------------------------------------------------
 

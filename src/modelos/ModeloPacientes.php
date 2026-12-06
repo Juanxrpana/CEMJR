@@ -489,10 +489,10 @@ class ModeloPacientes extends ModelBase
 
 	public function setDireccion($direccion)
 	{
-		if (!preg_match("/^([A-Za-z0-9\s\.,#-]{8,})$/", $direccion)) {
-			throw new \InvalidArgumentException("La dirección debe estar completa y detallada.");
+		if (!is_scalar($direccion) || !preg_match("/^([A-Za-z0-9\s\.,#-]{8,150})$/", (string)$direccion)) {
+			throw new \InvalidArgumentException("La dirección debe estar completa, detallada y tener máximo 150 caracteres.");
 		}
-		$this->direccion = $direccion;
+		$this->direccion = (string)$direccion;
 	}
 
 	public function setFn($fn)

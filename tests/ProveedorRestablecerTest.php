@@ -31,7 +31,7 @@ class ProveedorRestablecerTest extends TestCase
     {
         // Se crea un proveedor propio, se elimina y luego se restablece
         $this->modelo->setNombre("Carlos");
-        $this->modelo->setRif("J122307");
+        $this->modelo->setRif("J-12230700");
         $this->modelo->setTelefono("04243545561");
         $this->modelo->setEmail("CCC12345@gmail.com");
         $this->modelo->setDireccion("El Tocuyo");

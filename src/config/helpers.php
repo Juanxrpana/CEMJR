@@ -135,3 +135,37 @@ function declararCabeceraJson(): void
         header('Content-Type: application/json; charset=utf-8');
     }
 }
+
+/**
+ * Responde un error JSON uniforme para los endpoints de inventario.
+ * Termina la petición para no dejar que el controlador siga ejecutándose.
+ */
+function inventarioResponderError(int $codigo, string $mensaje): void
+{
+    if (ob_get_length()) {
+        ob_clean();
+    }
+    http_response_code($codigo);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode(['ok' => false, 'error' => $mensaje], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+/**
+ * Normaliza el resultado de una consulta de inventario.
+ * Algunos modelos devuelven false cuando no hay filas y un string cuando
+ * falla la BD; el controlador debe tratar ambos casos sin publicar el SQL.
+ */
+function inventarioExigirArray($resultado, string $mensaje): array
+{
+    if ($resultado === false) {
+        return [];
+    }
+
+    if (!is_array($resultado)) {
+        $detalle = is_string($resultado) ? $resultado : 'resultado inesperado';
+        throw new RuntimeException($mensaje . ' Detalle: ' . $detalle);
+    }
+
+    return $resultado;
+}

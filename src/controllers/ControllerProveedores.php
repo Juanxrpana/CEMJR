@@ -8,13 +8,7 @@ use App\modelos\ModeloSanetizarJSON;
 /** Responde un error JSON uniforme para los endpoints de proveedores. */
 function proveedoresResponderError(int $codigo, string $mensaje): void
 {
-	if (ob_get_length()) {
-		ob_clean();
-	}
-	http_response_code($codigo);
-	header('Content-Type: application/json; charset=utf-8');
-	echo json_encode(['ok' => false, 'error' => $mensaje], JSON_UNESCAPED_UNICODE);
-	exit;
+	inventarioResponderError($codigo, $mensaje);
 }
 
 function proveedores($parametro)
@@ -46,10 +40,14 @@ function proveedoresAjax()
 		$modeloProveedores = new ModeloProveedores();
 		$sanitizador = new ModeloSanetizarJSON();
 		$sanitizador->setHashKeys(['id_proveedor']);
-		$proveedores = $sanitizador->sanitizeRecursive($modeloProveedores->consultar($inicio, $limite, $buscar, $ordenColumna, $ordenDir));
+		$consulta = inventarioExigirArray(
+			$modeloProveedores->consultar($inicio, $limite, $buscar, $ordenColumna, $ordenDir),
+			'No se pudieron cargar los proveedores.'
+		);
+		$proveedores = $sanitizador->sanitizeRecursive($consulta);
 
-		$totalRegistros = $modeloProveedores->contarTotalProveedores('ACT');
-		$totalFiltrados = $buscar !== '' ? $modeloProveedores->contarTotalProveedores('ACT', $buscar) : $totalRegistros;
+		$totalRegistros = (int)$modeloProveedores->contarTotalProveedores('ACT');
+		$totalFiltrados = $buscar !== '' ? (int)$modeloProveedores->contarTotalProveedores('ACT', $buscar) : $totalRegistros;
 
 		echo json_encode([
 			'draw' => $draw,
@@ -92,10 +90,14 @@ function proveedoresPapeleraAjax()
 		$modeloProveedores = new ModeloProveedores();
 		$sanitizador = new ModeloSanetizarJSON();
 		$sanitizador->setHashKeys(['id_proveedor']);
-		$proveedores = $sanitizador->sanitizeRecursive($modeloProveedores->papeleraConsultar($inicio, $limite, $buscar, $ordenColumna, $ordenDir));
+		$consulta = inventarioExigirArray(
+			$modeloProveedores->papeleraConsultar($inicio, $limite, $buscar, $ordenColumna, $ordenDir),
+			'No se pudo cargar la papelera de proveedores.'
+		);
+		$proveedores = $sanitizador->sanitizeRecursive($consulta);
 
-		$totalRegistros = $modeloProveedores->contarTotalProveedores('DES');
-		$totalFiltrados = $buscar !== '' ? $modeloProveedores->contarTotalProveedores('DES', $buscar) : $totalRegistros;
+		$totalRegistros = (int)$modeloProveedores->contarTotalProveedores('DES');
+		$totalFiltrados = $buscar !== '' ? (int)$modeloProveedores->contarTotalProveedores('DES', $buscar) : $totalRegistros;
 
 		echo json_encode([
 			'draw' => $draw,

@@ -31,7 +31,7 @@ class ProveedorEliminarTest extends TestCase
     {
         // Se crea un proveedor propio para eliminarlo sin afectar datos reales
         $this->modelo->setNombre("Carlos");
-        $this->modelo->setRif("J122306");
+        $this->modelo->setRif("J-12230600");
         $this->modelo->setTelefono("04243545561");
         $this->modelo->setEmail("CCC12345@gmail.com");
         $this->modelo->setDireccion("El Tocuyo");

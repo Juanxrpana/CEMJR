@@ -7,13 +7,7 @@ use App\modelos\ModeloSanetizarJSON;
 /** Responde un error JSON uniforme para los endpoints de inventario. */
 function insumosResponderError(int $codigo, string $mensaje): void
 {
-	if (ob_get_length()) {
-		ob_clean();
-	}
-	http_response_code($codigo);
-	header('Content-Type: application/json; charset=utf-8');
-	echo json_encode(['ok' => false, 'error' => $mensaje], JSON_UNESCAPED_UNICODE);
-	exit;
+	inventarioResponderError($codigo, $mensaje);
 }
 
 function insumos($parametro)
@@ -112,11 +106,19 @@ function vencidos()
 function retornarLasEntradas()
 {
 	declararCabeceraJson();
-	$modeloInsumo = new ModeloInsumo();
-	$sanetizar = new ModeloSanetizarJSON();
-	$sanetizar->setHashKeys(['id_entrada', 'id_entradaDeInsumo', 'id_insumo_e', 'id_proveedor']);
-	$data = $modeloInsumo->todasLasEntradas();
-	echo json_encode($data ? $sanetizar->sanitizeRecursive($data) : []);
+	try {
+		$modeloInsumo = new ModeloInsumo();
+		$sanetizar = new ModeloSanetizarJSON();
+		$sanetizar->setHashKeys(['id_entrada', 'id_entradaDeInsumo', 'id_insumo_e', 'id_proveedor']);
+		$data = inventarioExigirArray(
+			$modeloInsumo->todasLasEntradas(),
+			'No se pudieron cargar las entradas.'
+		);
+		echo json_encode($sanetizar->sanitizeRecursive($data));
+	} catch (\Throwable $e) {
+		error_log('Error en retornarLasEntradas: ' . $e->getMessage());
+		insumosResponderError(500, 'No se pudieron cargar las entradas.');
+	}
 }
 
 function info($datos)
@@ -136,11 +138,18 @@ function info($datos)
 		$modeloInsumo->setIdInsumo($id_insumo);
 		$sanetizar->setHashKeys(['id_insumo']);
 
-		$datosDeInsumo = $sanetizar->sanitizeRecursive($modeloInsumo->insumosInfo());
-		$datosDeVencimiento =  $sanetizar->sanitizeRecursive($modeloInsumo->retornarFechaDeVencimiento());
+		$datosDeInsumo = inventarioExigirArray(
+			$modeloInsumo->insumosInfo(),
+			'No se pudo cargar la información del insumo.'
+		);
+		$datosDeVencimiento = inventarioExigirArray(
+			$modeloInsumo->retornarFechaDeVencimiento(),
+			'No se pudo cargar el vencimiento del insumo.'
+		);
+
 		$informacion = array(
-			'insumo' => $datosDeInsumo,
-			'vencimiento' => $datosDeVencimiento,
+			'insumo' => $sanetizar->sanitizeRecursive($datosDeInsumo),
+			'vencimiento' => $sanetizar->sanitizeRecursive($datosDeVencimiento),
 			// Se resuelve aquí (no con $_SESSION) para que la primera carga ya traiga
 			// el valor del día: la sesión la llenaba el navegador después.
 			'dolar' => tasaCambioActual()
@@ -150,6 +159,9 @@ function info($datos)
 		http_response_code(409);
 		echo json_encode(['ok' => false, 'error' => $e->getMessage()]);
 		exit;
+	} catch (\Throwable $e) {
+		error_log('Error en info de insumo: ' . $e->getMessage());
+		insumosResponderError(500, 'No se pudo cargar la información del insumo.');
 	}
 }
 
@@ -174,17 +186,18 @@ function mostrarBusquedaInsumo()
 		$modeloInsumo->setParametro($_POST['nombre']);
 		$sanetizar->setHashKeys(['id_insumo']);
 
-		$respuesta = $sanetizar->sanitizeRecursive($modeloInsumo->buscarInsumos());
-		echo json_encode($respuesta);
+		$respuesta = inventarioExigirArray(
+			$modeloInsumo->buscarInsumos(),
+			'No se pudo buscar el insumo.'
+		);
+		echo json_encode($sanetizar->sanitizeRecursive($respuesta));
 	} catch (InvalidArgumentException $e) {
 		http_response_code(409);
 		echo json_encode(['ok' => false, 'error' => $e->getMessage()]);
 		exit;
 	} catch (\Throwable $e) {
 		error_log("Error inesperado en mostrarBusquedaInsumo: " . $e->getMessage());
-		http_response_code(409);
-		echo json_encode(['ok' => false, 'error' => 'Error al buscar el insumo.']);
-		exit;
+		insumosResponderError(500, 'No se pudo buscar el insumo.');
 	}
 }
 

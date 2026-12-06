@@ -330,10 +330,11 @@ class ModeloProveedores extends ModelBase
 
 	public function setRif($rif)
 	{
-		if (!is_scalar($rif) || trim((string)$rif) === '') {
-			throw new \InvalidArgumentException("El RIF no es válido.");
+		$rif = is_scalar($rif) ? trim((string)$rif) : '';
+		if (!preg_match('/^[VJEGP]-[0-9]{8,9}$/', $rif)) {
+			throw new \InvalidArgumentException("El RIF debe tener el formato V-12345678 o J-12345678.");
 		}
-		$this->rif = (string)$rif;
+		$this->rif = $rif;
 	}
 
 	public function setRifRegistrado($rif)

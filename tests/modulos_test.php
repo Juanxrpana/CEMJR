@@ -91,7 +91,7 @@ check($e === null && is_int($act), 'contarTotalProveedores(ACT) es entero', vsho
 check($e === null && is_int($papb), 'contarTotalProveedores(DES, buscar) no lanza', vshow($papb, $e));
 
 // INSERT válido + Rif duplicado
-$rifTest = 'V' . random_int(1000000, 9999999);
+$rifTest = 'V-' . random_int(10000000, 99999999);
 $idCreado = null;
 [$r, $e] = callf(function () use ($mp, $rifTest) {
     $mp->setNombre('Proveedor Test');

@@ -30,7 +30,7 @@ class ProveedorInsertarTest extends TestCase
     public function testProvedorInsertar()
     {
         $this->modelo->setNombre("Carlos");
-        $this->modelo->setRif("J122304");
+        $this->modelo->setRif("J-12230400");
         $this->modelo->setTelefono("04243545561");
         $this->modelo->setEmail("CCC12345@gmail.com");
         $this->modelo->setDireccion("El Tocuyo");
