@@ -129,15 +129,16 @@ class ModeloFactura extends ModelBase
 			$sql  = 'SELECT h.id_hospitalizacion, s.id_servicioMedico,
                             p.id_personal as id_doctor, p.nombre as nombre_d,
                             p.apellido as apellido_d, cs.nombre as categoria,
+                            s.tipo as nombre, s.precio as precio,
                             s.precio as precios_servicio
                     FROM hospitalizacion h
                     INNER JOIN servicios_hospitalizacion sh ON sh.id_hospitalizacion = h.id_hospitalizacion
                     INNER JOIN serviciomedico s  ON s.id_servicioMedico = sh.id_servicioMedico
                     INNER JOIN categoria_servicio cs ON cs.id_categoria = s.id_categoria
-                    INNER JOIN personal_has_serviciomedico ps ON s.id_servicioMedico = ps.serviciomedico_id_servicioMedico
-                    INNER JOIN personal p ON p.id_personal = ps.personal_id_personal
+                    INNER JOIN personal p ON p.id_personal = h.personal_id_personal
                     WHERE h.id_hospitalizacion = :id_hospitalizacion
-                    GROUP BY h.id_hospitalizacion';
+                    GROUP BY h.id_hospitalizacion, s.id_servicioMedico, p.id_personal,
+                             p.nombre, p.apellido, cs.nombre, s.tipo, s.precio';
 			$this->setSQL($sql);
 			return $this->search($data);
 		} catch (\Exception $e) {

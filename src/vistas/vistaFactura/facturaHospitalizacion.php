@@ -28,6 +28,8 @@ if (!empty($hostalizacionFacturar)) {
         </svg>
     </h5>
 
+    <h5 id="data-cliente" class="text-center fw-bold mb-2"></h5>
+
 
     <div class="caja-contenedor-tabla fondo-tabla p-3 mb-3 m-auto " style="width: 95%; ">
 
@@ -113,7 +115,17 @@ if (!empty($hostalizacionFacturar)) {
                     </thead>
                     <?php
                     $totalDoller = 0;
+                    ?>
 
+                    <?php if (empty($serviciosDeHospitalizacion)): ?>
+                        <tbody>
+                            <tr>
+                                <td colspan="2" class="text-center text-muted py-3">No hay servicios incluidos.</td>
+                            </tr>
+                        </tbody>
+                    <?php endif; ?>
+
+                    <?php
                     foreach ($serviciosDeHospitalizacion as $datoH):
                         $totalDoller = $totalDoller + $datoH["precio"];
                     ?>
@@ -190,7 +202,7 @@ if (!empty($hostalizacionFacturar)) {
                             <input type="text" style="margin-left: -1px; padding-left: 6px;"
                                 class="ico w-25 input-buscar text-center" id="totalFactura" disabled
                                 title="Total calculado automáticamente por el sistema; no es editable."
-                                value="<?= number_format((float)$datoH["total_MoEx"], 2, ".", "") ?>">
+                                value="<?= number_format((float)$datoH["total"], 2, ".", "") ?>">
                             <label>BS</label>
                             <input type="text" style="margin-left: -1px; padding-left: 6px;"
                                 class="ico w-25 input-buscar text-center" id="totalFacturaDolares" disabled

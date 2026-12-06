@@ -334,7 +334,7 @@ addEventListener("DOMContentLoaded", async function () {
     }
 
     limpiarFactura();
-    dataCliente.innerText = "";
+    if (dataCliente) dataCliente.innerText = "";
     personaSeleccionada = null;
     esMenorPaciente = false;
     clienteSeleccionado = false;
@@ -771,7 +771,9 @@ addEventListener("DOMContentLoaded", async function () {
 
         // 2. Actualizar datos del paciente
         const edad = calcularEdad(cita.fecha_de_nacimiento);
-        dataCliente.innerText = `PACIENTE: ${cita.nombre_p} ${cita.apellido_p} Edad: ${textoEdad(edad)}`;
+        if (dataCliente) {
+          dataCliente.innerText = `PACIENTE: ${cita.nombre_p} ${cita.apellido_p} Edad: ${textoEdad(edad)}`;
+        }
         if (inputPaciente) inputPaciente.value = cita.id_paciente;
         aplicarReglaPaciente(edad);
         const prefillRepresentante = precargarCedulaRepresentante(cita.cedula_p);
@@ -829,7 +831,9 @@ addEventListener("DOMContentLoaded", async function () {
 
       // 1. Actualizar datos del paciente
       const edad = calcularEdad(hospit.fecha_de_nacimiento);
-      dataCliente.innerText = `PACIENTE: ${hospit.nombre_p} ${hospit.apellido_p} Edad: ${textoEdad(edad)}`;
+      if (dataCliente) {
+        dataCliente.innerText = `PACIENTE: ${hospit.nombre_p} ${hospit.apellido_p} Edad: ${textoEdad(edad)}`;
+      }
       if (inputPaciente) inputPaciente.value = hospit.id_paciente;
 
       // 2. Limpiar datos previos (incluye cliente y base anteriores)

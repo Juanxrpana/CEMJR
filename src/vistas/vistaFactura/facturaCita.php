@@ -20,6 +20,7 @@ $e = static fn($v) => htmlspecialchars(htmlspecialchars_decode((string)$v, ENT_Q
         </svg>
     </h5>
 
+    <h5 id="data-cliente" class="text-center fw-bold mb-2"></h5>
 
     <div class="caja-contenedor-tabla fondo-tabla p-3 mb-3 m-auto " style="width: 95%; ">
 
