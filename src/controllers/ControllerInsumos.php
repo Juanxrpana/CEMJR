@@ -36,6 +36,7 @@ function insumos($parametro)
 
 function insumosAjax()
 {
+	declararCabeceraJson();
 	try {
 		$modeloInsumo = new ModeloInsumo();
 		$sanetizar = new ModeloSanetizarJSON();
@@ -62,6 +63,7 @@ function InsumosVencidos($parametro)
 
 function vencidos()
 {
+	declararCabeceraJson();
 	if (empty($_GET)) {
 		insumosResponderError(409, 'Error al realizar la petición :(');
 	}
@@ -109,6 +111,7 @@ function vencidos()
 
 function retornarLasEntradas()
 {
+	declararCabeceraJson();
 	$modeloInsumo = new ModeloInsumo();
 	$sanetizar = new ModeloSanetizarJSON();
 	$sanetizar->setHashKeys(['id_entrada', 'id_entradaDeInsumo', 'id_insumo_e', 'id_proveedor']);
@@ -118,6 +121,7 @@ function retornarLasEntradas()
 
 function info($datos)
 {
+	declararCabeceraJson();
 	try {
 		if (!isset($datos[0]) || !esHashIdValido((string)$datos[0])) {
 			http_response_code(409);
@@ -151,6 +155,7 @@ function info($datos)
 
 function mostrarBusquedaInsumo()
 {
+	declararCabeceraJson();
 	if (empty($_POST)) {
 		http_response_code(409);
 		echo json_encode(['ok' => false, 'error' => "Error  al realizar la peticion :("]);
@@ -185,6 +190,7 @@ function mostrarBusquedaInsumo()
 
 function guardarInsumo()
 {
+	declararCabeceraJson();
 	if (empty($_POST)) {
 		http_response_code(409);
 		echo json_encode(['ok' => false, 'error' => "Error  al realizar la peticion :("]);
@@ -298,6 +304,7 @@ function guardarInsumo()
 
 function eliminar()
 {
+	declararCabeceraJson();
 
 	try {
 		$input = json_decode(file_get_contents("php://input"), true);
@@ -361,6 +368,7 @@ function eliminar()
 }
 function editar()
 {
+	declararCabeceraJson();
 	if (empty($_POST)) {
 		http_response_code(409);
 		echo json_encode(['ok' => false, 'error' => "Error  al realizar la peticion :("]);
@@ -470,6 +478,7 @@ function papelera($parametro)
 
 function papeleraInsumosAjax()
 {
+	declararCabeceraJson();
 	if (empty($_GET)) {
 		insumosResponderError(409, 'Error al realizar la petición :(');
 	}

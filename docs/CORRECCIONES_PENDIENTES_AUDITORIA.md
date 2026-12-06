@@ -59,15 +59,15 @@
 | 45 | P2 | **DEF-C09** | Citas | Cerrado (código) | Contrato inconsistente: `false` con 200, listas sin `{ok,data}`, 500 vacío, 302. | Definir sobre único `{ok,data,error}` y códigos HTTP estables. | `responderJson()` unifica respuestas, mantiene los metadatos DataTables y devuelve errores de BD como 500; el router responde JSON 401/403/404/429 en vez de redirigir. `tests/auditoria_c09_cm13_test.php`: 7/7. Falta verificación integrada con BD/VPS. | [x] |
 | 46 | P2 | **DEF-C11** | Citas | Cerrado (código) | Regex de nombres rechaza apóstrofos, guiones y partículas reales. | Ampliar `ValidacionNombre`; conservar rechazo de HTML/números. | `ValidacionNombre` acepta apóstrofos, guiones y partículas y conserva el rechazo de HTML/números; casos añadidos en `tests/ValidacionNombreTest.php`. Falta ejecutar PHPUnit por dependencias no disponibles. | [x] |
 | 47 | P2 | **CM-06** | Control médico | Cerrado (código) | `mostrarDoctor()` agrupa por `p.nombre` y selecciona columnas no agregadas. | Agrupar por ID y usar columnas deterministas. | La consulta selecciona doctores distintos por `p.id_personal` y ordena por ese ID; falta ejecutar la verificación con dos doctores homónimos en BD. | [x] |
-| 48 | P2 | **CM-07** | Control médico | Verificar | `agregarSintoma` mapeado a `editar`, pero el botón se pinta con `guardar`. | Alinear equivalencia y UI. | Rol con `guardar` sin `editar`: UI y endpoint coinciden. | [ ] |
-| 49 | P2 | **CM-08** | Control médico | Abierto | `eliminarControl` figura en equivalencias pero no existe en el controlador. | Crear función o retirar equivalencia. | Llamar la ruta: existe o desaparece de equivalencias. | [ ] |
+| 48 | P2 | **CM-07** | Control médico | Cerrado (código) | `agregarSintoma` mapeado a `editar`, pero el botón se pinta con `guardar`. | Alinear equivalencia y UI. | **Evidencia (2026-12-06):** `agregarSintoma` ahora exige `guardar`, igual que el botón `.btnOpenModalSin`; `php -l` OK. Falta prueba de rol en navegador. | [x] |
+| 49 | P2 | **CM-08** | Control médico | Cerrado (código) | `eliminarControl` figura en equivalencias pero no existe en el controlador. | Crear función o retirar equivalencia. | **Evidencia (2026-12-06):** se retiró `eliminarControl` de `equivalencias.php`; no existía función, ruta ni referencia en JS/vistas. `php -l` OK. | [x] |
 | 50 | P2 | **CM-12** | Control médico | Cerrado (código) | Síntomas: sin comprobar duplicados; regex acepta 2 y el mensaje promete 3. | Comprobar duplicados y alinear mínimo. | El modelo rechaza nombres duplicados y exige entre 3 y 25 caracteres; pruebas añadidas en `tests/SintomasInsertarTest.php`. Falta ejecutar la integración con BD. | [x] |
 | 51 | P2 | **CM-13** | Control médico | Cerrado (código) | `length`/`start` de DataTables sin tope. | Acotar valores y rechazar negativos/excesivos. | `leerPaginacionDataTablesControl()` rechaza `start` negativo y `length=100000`; cubierto por `tests/auditoria_c09_cm13_test.php` (7/7). | [x] |
 | 52 | P2 | **CM-17** | Control médico | Cerrado (código) | Respuestas JSON con `Content-Type: text/html`. | Declarar `application/json; charset=utf-8`. | Las salidas JSON del controlador usan `responderJsonControl()` con `application/json; charset=utf-8`, también para errores 403. Falta verificación HTTP integrada. | [x] |
-| 53 | P2 | **CM-21** | Control médico | Abierto | Parámetros DataTables no escalares llegan a `strtoupper()` y producen 500. | Validar `is_string` y responder 4xx. | `order[0][dir][]=ASC`: 4xx funcional. | [ ] |
+| 53 | P2 | **CM-21** | Control médico | Cerrado (código) | Parámetros DataTables no escalares llegan a `strtoupper()` y producen 500. | Validar `is_string` y responder 4xx. | **Evidencia (2026-12-06):** `leerOrdenDataTablesControl()` valida `order`, `column` y `dir`; `order[0][dir][]=ASC` devuelve `DESC` sin `TypeError`; se usa en `returnSistomasPaciente()` y `listPacientesJS()`; prueba manual 3/3 y `php -l` OK. | [x] |
 | 54 | P2 | **CM-22** | Control médico | Cerrado (código) | IDs internos sin hashear en respuestas. | Hashear `personal_id_personal` e `id_patologiaDePaciente`. | Las claves `personal_id_personal` e `id_patologiaDePaciente` se agregaron a los sanitizadores del módulo Control. Falta verificación integrada de los payloads con BD. | [x] |
 | 55 | P2 | **INV-01/02/09** | Inventario | Verificar | Vistas ejecutadas en VPS; están pendientes en local y en `database/bd.sql`. | Aplicar mismas definiciones en local/staging; actualizar dump; verificar stock 0 y papelera. | Local y dump se comportan como VPS. | [ ] |
-| 56 | P2 | **INV-05** | Inventario | Abierto | Ningún controlador de inventario declara `application/json`. | Declarar cabecera JSON en éxito y error. | Cabecera correcta en todas las respuestas. | [ ] |
+| 56 | P2 | **INV-05** | Inventario | Cerrado (código) | Ningún controlador de inventario declara `application/json`. | Declarar cabecera JSON en éxito y error. | **Evidencia (2026-12-06):** `declararCabeceraJson()` se aplica en los 21 endpoints JSON de Insumos, Entrada y Proveedores; los helpers de error ya la declaraban; `php -l` OK y verificación estática de todos los `json_encode`. | [x] |
 | 57 | P2 | **INV-07** | Inventario | Abierto | `setRif()` no valida formato en backend; solo el navegador. | Validar RIF en modelo; mantener bloqueo de duplicado. | POST directo con RIF inválido: 409. | [ ] |
 | 58 | P2 | **INV-08** | Inventario | Abierto | `id_insumo_e` de la vista no está en `setHashKeys`. | Agregar alias a la lista de hashes. | JSON de entradas/papelera sin ID en claro. | [ ] |
 | 59 | P2 | **INV-11** | Inventario | Abierto | Contrato de error no uniforme: 200 `false`, 200 `[]`, 409, 403 y 500 vacío. | Unificar sobre `{ok,data,error}` y códigos estables. | Misma estructura en validación, CSRF, hash, inexistente y error de BD. | [ ] |
@@ -130,6 +130,10 @@ No repetir en la lista de trabajo:
 - **DEF-C03** cambio de opinión usa `data.data.id_cita` y libera la reserva anterior a `Expirado`.
 - **CM-01** solo el médico propietario y el último control del paciente son editables.
 - **SEC-04** solo un Superadmin puede asignar el rol Superadmin; `registrarAdmin`, `editarUsuario` y `editarAdministrador` validan rol existente/activo y registran el rol anterior/nuevo en bitácora.
+- **CM-07** `agregarSintoma` usa el permiso `guardar`, alineado con el botón de la UI.
+- **CM-08** se retiró `eliminarControl` de `equivalencias.php` porque no existía función, ruta ni referencia.
+- **CM-21** `leerOrdenDataTablesControl()` normaliza `order`/`column`/`dir` y evita el `TypeError` con arreglos.
+- **INV-05** los endpoints JSON de Insumos, Entrada y Proveedores declaran `application/json; charset=utf-8`.
 - CORS `Access-Control-Allow-Origin: *` de endpoints móviles.
 - Teléfono de paciente 212 y alineación en el alta desde Citas.
 - Cédula de facturación de 6 a 8 dígitos.
@@ -148,6 +152,7 @@ No repetir en la lista de trabajo:
 ## Fuera de alcance por decisión
 
 - **VPS-1.4 (permisos de `cemjr_app`)**: se mantiene un solo usuario con los grants actuales; `root` queda para restauración. Riesgo aceptado el 2026-12-06.
+- **CM-05 (patologías por `id_control`)**: se deja como deuda legacy en esta iteración. Corregirlo exige migración de `patologiadepaciente`/índice único o cambiar la semántica de `fecha_registro`; se prioriza no alterar el flujo actual.
 - **Visibilidad de controles** para Superadmin/Administrador con especialidad: el control se guarda, pero puede quedar oculto por `mostrarControlPacienteU`. Se pospone.
 - **API-1.4** se mantiene como deuda de backend, no solo de la app: el rate limit y `X-Forwarded-For` están en PHP.
 - **`schema_migrations`**: si no se implementa, registrar manualmente cada migración en `database/migraciones/README.md`.

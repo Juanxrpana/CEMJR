@@ -33,6 +33,26 @@ function leerPaginacionDataTablesControl(): array
 	return [$inicio, $limite];
 }
 
+/**
+ * Normaliza el orden de DataTables sin exponer strtoupper() a arreglos.
+ * Devuelve [índice de columna, dirección ASC|DESC].
+ */
+function leerOrdenDataTablesControl(): array
+{
+	$order = $_GET['order'] ?? null;
+	$order0 = is_array($order) && isset($order[0]) && is_array($order[0]) ? $order[0] : [];
+
+	$columnaRaw = $order0['column'] ?? 0;
+	$colIndex = is_scalar($columnaRaw) ? (int)$columnaRaw : 0;
+
+	$dirRaw = $order0['dir'] ?? '';
+	$ordenDir = is_string($dirRaw) && in_array(strtoupper($dirRaw), ['ASC', 'DESC'], true)
+		? strtoupper($dirRaw)
+		: 'DESC';
+
+	return [$colIndex, $ordenDir];
+}
+
 function control($parametro)
 {
 	$modeloInicio = new ModeloInicio();
@@ -73,8 +93,7 @@ function returnSistomasPaciente()
 	// Mapeo estricto del orden visual de las columnas en el JS de Citas
 	$columnasMapeadas = ['id_sintomas', 'nombre'];
 
-	$colIndex = isset($_GET['order'][0]['column']) ? (int)$_GET['order'][0]['column'] : 0;
-	$ordenDir = isset($_GET['order'][0]['dir']) && in_array(strtoupper($_GET['order'][0]['dir']), ['ASC', 'DESC']) ? strtoupper($_GET['order'][0]['dir']) : 'DESC';
+	[$colIndex, $ordenDir] = leerOrdenDataTablesControl();
 
 	$ordenColumna = isset($columnasMapeadas[$colIndex]) ? $columnasMapeadas[$colIndex] : 'id_sintomas';
 
@@ -168,8 +187,7 @@ function listPacientesJS()
 	// Mapeo estricto del orden visual de las columnas en el JS de Citas
 	$columnasMapeadas = ['cedula', 'nombre', 'fn', 'genero'];
 
-	$colIndex = isset($_GET['order'][0]['column']) ? (int)$_GET['order'][0]['column'] : 0;
-	$ordenDir = isset($_GET['order'][0]['dir']) && in_array(strtoupper($_GET['order'][0]['dir']), ['ASC', 'DESC']) ? strtoupper($_GET['order'][0]['dir']) : 'DESC';
+	[$colIndex, $ordenDir] = leerOrdenDataTablesControl();
 
 	$ordenColumna = isset($columnasMapeadas[$colIndex]) ? $columnasMapeadas[$colIndex] : 'id_paciente';
 	if (!preg_match('/^[a-zA-Z_]+$/', $ordenColumna)) {

@@ -124,3 +124,14 @@ function parametrosDataTables(int $limiteMaximo = 100): array
 
     return compact('draw', 'inicio', 'limite', 'buscar', 'colIndex', 'ordenDir');
 }
+
+/**
+ * Declara la cabecera JSON para endpoints que responden con json_encode().
+ * No envía cuerpo ni termina la petición.
+ */
+function declararCabeceraJson(): void
+{
+    if (!headers_sent()) {
+        header('Content-Type: application/json; charset=utf-8');
+    }
+}
