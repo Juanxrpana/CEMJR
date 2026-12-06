@@ -65,6 +65,10 @@ RETENTION_DAYS="${RETENTION_DAYS:-30}"
 
 export MYSQL_PWD="${DB_PASS:-}"
 MYSQL_ARGS=(-h "$DB_HOST" -u "$DB_USER")
+# Si el .env define DB_SSL_CA, la cuenta puede exigir SSL (REQUIRE SSL).
+if [[ -n "${DB_SSL_CA:-}" ]]; then
+    MYSQL_ARGS+=(--ssl --ssl-ca="$DB_SSL_CA")
+fi
 
 log "Carpeta local: $BACKUP_DIR"
 log "Destino nube: $REMOTE"

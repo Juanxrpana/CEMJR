@@ -102,7 +102,16 @@ class ModeloMantenimiento extends ModelBase
 	{
 		$username = $this->user;
 		$passwordStr = (!empty($this->password)) ? "-p\"{$this->password}\"" : "";
-		return "-u{$username} {$passwordStr}";
+
+		// Con TLS configurado hay que forzar TCP: por socket el servidor no
+		// negocia TLS y una cuenta con REQUIRE SSL rechaza la conexión.
+		$sslStr = "";
+		if (defined('db_ssl_ca') && db_ssl_ca !== '') {
+			$hostStr = "--host=\"{$this->dbHost}\"";
+			$sslStr = "{$hostStr} --ssl --ssl-ca=\"" . db_ssl_ca . "\"";
+		}
+
+		return trim("-u{$username} {$passwordStr} {$sslStr}");
 	}
 
 	// Devuelve el estado actual del Binary Log o null si está desactivado.
