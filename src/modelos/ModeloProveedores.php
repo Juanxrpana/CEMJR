@@ -330,17 +330,23 @@ class ModeloProveedores extends ModelBase
 
 	public function setRif($rif)
 	{
-		$this->rif = $rif;
+		if (!is_scalar($rif) || trim((string)$rif) === '') {
+			throw new \InvalidArgumentException("El RIF no es válido.");
+		}
+		$this->rif = (string)$rif;
 	}
 
 	public function setRifRegistrado($rif)
 	{
-		$this->rif_registrado = $rif;
+		if (!is_scalar($rif)) {
+			throw new \InvalidArgumentException("El RIF registrado no es válido.");
+		}
+		$this->rif_registrado = (string)$rif;
 	}
 
 	public function setTelefono($telefono)
 	{
-		if (!preg_match("/^(0?)(412|422|414|416|424|426|212|24[1-9]|25[1-9])\d{7}$/", $telefono)) {
+		if (!is_scalar($telefono) || !preg_match("/^(0?)(412|422|414|416|424|426|212|24[1-9]|25[1-9])\d{7}$/", (string)$telefono)) {
 			throw new \InvalidArgumentException("El teléfono debe comenzar con un código válido y contener solo números.");
 		}
 		$this->telefono = $telefono;
@@ -348,7 +354,7 @@ class ModeloProveedores extends ModelBase
 
 	public function setEmail($email)
 	{
-		if (!preg_match("/^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$/", $email)) {
+		if (!is_scalar($email) || !preg_match("/^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$/", (string)$email)) {
 			throw new \InvalidArgumentException("El correo debe estar bien escrito.");
 		}
 		$this->email = $email;
@@ -356,7 +362,7 @@ class ModeloProveedores extends ModelBase
 
 	public function setDireccion($direccion)
 	{
-		if (!preg_match("/^([A-Za-z0-9\s\.,#-]{8,})$/", $direccion)) {
+		if (!is_scalar($direccion) || !preg_match("/^([A-Za-z0-9\s\.,#-]{8,})$/", (string)$direccion)) {
 			throw new \InvalidArgumentException("La dirección debe estar completa y detallada.");
 		}
 		$this->direccion = $direccion;

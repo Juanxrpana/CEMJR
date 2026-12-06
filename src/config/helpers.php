@@ -89,3 +89,38 @@ function parsearPrecio($valor): float
 
     return (float)$limpio;
 }
+
+/**
+ * Normaliza los parámetros de DataTables sin confiar en que sean escalares.
+ * Evita TypeError/500 cuando llegan arreglos en draw, start, length, search
+ * u order (por ejemplo ?order[0][dir][]=ASC).
+ */
+function parametrosDataTables(int $limiteMaximo = 100): array
+{
+    $drawRaw   = $_GET['draw'] ?? 1;
+    $inicioRaw = $_GET['start'] ?? 0;
+    $limiteRaw = $_GET['length'] ?? 10;
+
+    $draw   = is_scalar($drawRaw) ? (int)$drawRaw : 1;
+    $inicio = is_scalar($inicioRaw) ? max(0, (int)$inicioRaw) : 0;
+    $limite = is_scalar($limiteRaw) ? (int)$limiteRaw : 10;
+    $limite = max(1, min($limiteMaximo, $limite));
+
+    $search = $_GET['search'] ?? null;
+    $buscar = is_array($search) && isset($search['value']) && is_scalar($search['value'])
+        ? (string)$search['value']
+        : '';
+
+    $order  = $_GET['order'] ?? null;
+    $order0 = is_array($order) && isset($order[0]) && is_array($order[0]) ? $order[0] : [];
+
+    $colIndexRaw = $order0['column'] ?? 0;
+    $colIndex    = is_scalar($colIndexRaw) ? (int)$colIndexRaw : 0;
+
+    $dirRaw   = $order0['dir'] ?? '';
+    $ordenDir = is_string($dirRaw) && in_array(strtoupper($dirRaw), ['ASC', 'DESC'], true)
+        ? strtoupper($dirRaw)
+        : 'DESC';
+
+    return compact('draw', 'inicio', 'limite', 'buscar', 'colIndex', 'ordenDir');
+}

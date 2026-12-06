@@ -5,6 +5,18 @@ use App\modelos\ModeloBitacora;
 use App\modelos\ModeloUsuarios;
 use App\config\Cifrado;
 
+/** Responde un error cifrado uniforme para los endpoints móviles de sesión. */
+function responderErrorMovil(int $codigo, string $mensaje): void
+{
+    if (ob_get_length()) {
+        ob_clean();
+    }
+    http_response_code($codigo);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode(Cifrado::cifrarRespuesta(['ok' => false, 'error' => $mensaje]));
+    exit;
+}
+
 // use Firebase\JWT\JWT;
 // require_once __DIR__ . "/../config/config.php";
 
@@ -314,15 +326,18 @@ function iniciarSesion()
 
     //         if ($result['success']) {
 
-    if ($_POST['username'] === '' or $_POST['password'] === '') {
+    $username = $_POST['username'] ?? null;
+    $password = $_POST['password'] ?? null;
+
+    if (!is_string($username) || !is_string($password) || $username === '' || $password === '') {
         http_response_code(409);
         header('Content-Type: application/json; charset=utf-8');
-        echo json_encode(['ok' => false, 'error' => 'Campos vacíos']);
+        echo json_encode(['ok' => false, 'error' => 'Campos vacíos o inválidos']);
         exit;
     }
 
-    $modelo->setUsuario($_POST['username']);
-    $modelo->setPassword($_POST['password']);
+    $modelo->setUsuario($username);
+    $modelo->setPassword($password);
 
 
 
@@ -409,58 +424,59 @@ function error()
 
 function iniciarSesionMovilApk()
 {
-    $modelo = new ModeloInicioSesion();
-    $bitacora = new ModeloBitacora();
+    try {
+        $modelo = new ModeloInicioSesion();
+        $bitacora = new ModeloBitacora();
 
-    // Llegim el JSON en cru enviat per la App / Thunder Client
-    $jsonContenido = file_get_contents('php://input');
-    $payloadCifrado = json_decode($jsonContenido, true);
-    $datosInput = Cifrado::descifrarPeticion($payloadCifrado);
+        $jsonContenido = file_get_contents('php://input');
+        $payloadCifrado = json_decode($jsonContenido, true);
+        $datosInput = Cifrado::descifrarPeticion($payloadCifrado);
 
-    $userParam = $datosInput['username'] ?? '';
-    $passParam = $datosInput['password'] ?? '';
+        if (!is_array($datosInput)) {
+            responderErrorMovil(400, 'Solicitud inválida');
+        }
 
-    // Validació de camps buits
-    if ($userParam === '' || $passParam === '') {
-        http_response_code(409);
-        header('Content-Type: application/json; charset=utf-8');
-        echo json_encode(Cifrado::cifrarRespuesta(['ok' => false, 'error' => 'Camps buits']));
-        exit;
-    }
+        $userParam = $datosInput['username'] ?? '';
+        $passParam = $datosInput['password'] ?? '';
 
-    // $ipCliente = $_SERVER['REMOTE_ADDR'];
-    // $modelo->setIpUsuario($ipCliente);
+        if (!is_string($userParam) || !is_string($passParam) || $userParam === '' || $passParam === '') {
+            responderErrorMovil(409, 'Campos vacíos o inválidos');
+        }
 
-    $modelo->setUsuario($userParam);
-    $modelo->setPassword($passParam);
+        $modelo->setUsuario($userParam);
+        $modelo->setPassword($passParam);
 
-    $data = [
-        "usuario" => $modelo->getUsuario()
-    ];
+        $validar = $modelo->validarIniciarSesion([
+            'usuario' => $modelo->getUsuario(),
+        ]);
 
-    $validar = $modelo->validarIniciarSesion($data);
-
-    if ($validar) {
+        if (!$validar) {
+            responderErrorMovil(409, 'Usuario o contraseña incorrectas');
+        }
 
         $secretJWT = $_ENV['JWT_SECRET'];
 
         $payload = [
-            'iss'        => $_ENV['url_sistema_web'],
-            'iat'        => time(),
-            'exp'        => time() + (60 * 60 * 36), //36 horas
-            'id_usuario' => $validar['id_usuario'],
-            'id_rol'     => $validar['id_rol'],
-            'usuario'    => $userParam,
-            'rol'        => $validar['rol'] ?? null,
+            'iss'         => $_ENV['url_sistema_web'],
+            'iat'         => time(),
+            'exp'         => time() + (60 * 60 * 36), // 36 horas
+            'id_usuario'  => $validar['id_usuario'],
+            'id_rol'      => $validar['id_rol'],
+            'usuario'     => $userParam,
+            'rol'         => $validar['rol'] ?? null,
             'id_personal' => $validar['id_personal'] ?? null,
-            'nombre'     => $validar['nombre_personal'] ?? null,
-            'apellido'   => $validar['apellido_personal'] ?? null
+            'nombre'      => $validar['nombre_personal'] ?? null,
+            'apellido'    => $validar['apellido_personal'] ?? null,
         ];
 
         $jwt = \Firebase\JWT\JWT::encode($payload, $secretJWT, 'HS256');
 
+        $ip = $_SERVER['REMOTE_ADDR'] ?? '';
+        $ua = substr((string)($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 300);
         $bitacora->setId_usuario($validar['id_usuario']);
-        $bitacora->setActividad("Ha iniciado sesión desde la aplicación móvil");
+        $bitacora->setActividad(
+            "Ha iniciado sesión desde la aplicación móvil | endpoint=/IniciarSesion/iniciarSesionMovilApk | ip={$ip} | ua={$ua}"
+        );
         $bitacora->setTabla("inicio sesion");
         $bitacora->insertarBitacora($validar['id_usuario']);
 
@@ -471,19 +487,18 @@ function iniciarSesionMovilApk()
             'usuario' => [
                 'nombre'   => $validar['nombre_personal'],
                 'apellido' => $validar['apellido_personal'],
-                'rol'      => $validar['rol']
-            ]
+                'rol'      => $validar['rol'],
+            ],
         ];
 
         header('Content-Type: application/json; charset=utf-8');
         echo json_encode(Cifrado::cifrarRespuesta($respuesta));
         exit;
-    } else {
-        // En cas de fallada, sumem un intent erroni a la base de dades
-
-        http_response_code(409);
-        header('Content-Type: application/json; charset=utf-8');
-        echo json_encode(Cifrado::cifrarRespuesta(['ok' => false, 'error' => 'Usuario o contraseña incorrectas']));
-        exit;
+    } catch (\InvalidArgumentException $e) {
+        error_log('Login móvil inválido: ' . $e->getMessage());
+        responderErrorMovil(400, 'Datos de acceso inválidos');
+    } catch (\Throwable $e) {
+        error_log('Error en login móvil: ' . $e->getMessage());
+        responderErrorMovil(500, 'No se pudo procesar la solicitud');
     }
 }

@@ -104,11 +104,19 @@ class ModeloInicioSesion extends ModelBase
 
 	public function setPassword($password)
 	{
+		if (!is_string($password) || $password === '') {
+			throw new \InvalidArgumentException('La contraseña no es válida.');
+		}
+
 		$this->password = $password;
 	}
 
 	public function setUsuario($usuario)
 	{
+		if (!is_string($usuario) || trim($usuario) === '') {
+			throw new \InvalidArgumentException('El usuario no es válido.');
+		}
+
 		$this->usuario = $usuario;
 	}
 

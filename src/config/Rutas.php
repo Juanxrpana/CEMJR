@@ -4,6 +4,7 @@ namespace App\config;
 
 use App\modelos\ModeloPermisos;
 use App\modelos\ModeloUsuarios;
+use App\modelos\ModeloBitacora;
 use Firebase\JWT\JWT;
 use Firebase\JWT\Key;
 
@@ -155,6 +156,7 @@ class Rutas
                 $_SESSION['rol'] = $datosToken->rol ?? null;
                 $_SESSION['nombre'] = $datosToken->nombre ?? null;
                 $_SESSION['apellido'] = $datosToken->apellido ?? null;
+                $_SESSION['usuario'] = $datosToken->usuario ?? null;
             } catch (\Exception $e) {
                 if (ob_get_length()) ob_clean();
                 header("Content-Type: application/json; charset=utf-8");
@@ -165,6 +167,9 @@ class Rutas
                 ]);
                 exit;
             }
+
+            // Auditoría móvil centralizada: una fila por llamada autenticada.
+            $this->registrarBitacoraMovil($metodo);
 
             // Misma validación de permisos que usa la web (ModeloPermisos).
             $this->validarPermisoMovil($this->controlador, $metodo);
@@ -295,6 +300,46 @@ class Rutas
 
         header('Location: /');
         exit;
+    }
+
+    /**
+     * Registra una llamada móvil autenticada en segurity.bitacora.
+     * Los datos nuevos (endpoint, IP, User-Agent y usuario) se guardan dentro
+     * del campo existente `actividad`; no se modifica el esquema SQL.
+     */
+    private function registrarBitacoraMovil(string $metodo): void
+    {
+        try {
+            $idUsuario = (int)($_SESSION['id_usuario'] ?? 0);
+            if ($idUsuario <= 0) {
+                return;
+            }
+
+            $tabla = preg_replace('/^Controller/', '', $this->controlador) ?: 'api_movil';
+            $tabla = substr($tabla, 0, 30);
+
+            $endpoint = '/' . ltrim((string)$this->url, '/');
+            $ip = (string)($_SERVER['REMOTE_ADDR'] ?? '');
+            $ua = substr((string)($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 300);
+            $usuario = (string)($_SESSION['usuario'] ?? '');
+
+            $actividad = sprintf(
+                'Acceso móvil | endpoint=%s | ip=%s | ua=%s | usuario=%s | metodo=%s',
+                $endpoint,
+                $ip,
+                $ua,
+                $usuario,
+                $metodo
+            );
+
+            $bitacora = new ModeloBitacora();
+            $bitacora->setId_usuario($idUsuario);
+            $bitacora->setTabla($tabla);
+            $bitacora->setActividad($actividad);
+            $bitacora->insertarBitacora($idUsuario);
+        } catch (\Throwable $e) {
+            error_log('No se pudo registrar la bitácora móvil: ' . $e->getMessage());
+        }
     }
 
     /**

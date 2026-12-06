@@ -40,7 +40,7 @@ class ModeloInsumo extends ModelBase
 			return $this->read();
 		} catch (\Exception $e) {
 			error_log("Error en insumos(): " . $e->getMessage());
-			return [];
+			throw new \RuntimeException('No se pudieron cargar los insumos.', 0, $e);
 		}
 	}
 
@@ -68,7 +68,8 @@ class ModeloInsumo extends ModelBase
 			$data['limite'] = (int)$limite;
 			return $this->search($data);
 		} catch (\Exception $e) {
-			return $e->getMessage();
+			error_log("Error en InsumosVencidos(): " . $e->getMessage());
+			throw new \RuntimeException('No se pudieron cargar los insumos vencidos.', 0, $e);
 		}
 	}
 
@@ -191,7 +192,7 @@ class ModeloInsumo extends ModelBase
 			return $this->search($data);
 		} catch (\Exception $e) {
 			error_log("Error en papelera(): " . $e->getMessage());
-			return [];
+			throw new \RuntimeException('No se pudo cargar la papelera de insumos.', 0, $e);
 		}
 	}
 
@@ -214,7 +215,7 @@ class ModeloInsumo extends ModelBase
 			return $resultado['total'] ?? 0;
 		} catch (\Exception $e) {
 			error_log("Error en contarTotal(): " . $e->getMessage());
-			return 0;
+			throw new \RuntimeException('No se pudo contar la papelera de insumos.', 0, $e);
 		}
 	}
 

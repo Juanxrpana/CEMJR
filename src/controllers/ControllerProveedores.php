@@ -5,6 +5,18 @@ use App\modelos\ModeloBitacora;
 use App\modelos\ModeloPermisos;
 use App\modelos\ModeloSanetizarJSON;
 
+/** Responde un error JSON uniforme para los endpoints de proveedores. */
+function proveedoresResponderError(int $codigo, string $mensaje): void
+{
+	if (ob_get_length()) {
+		ob_clean();
+	}
+	http_response_code($codigo);
+	header('Content-Type: application/json; charset=utf-8');
+	echo json_encode(['ok' => false, 'error' => $mensaje], JSON_UNESCAPED_UNICODE);
+	exit;
+}
+
 function proveedores($parametro)
 {
 	$ayuda = "btnayudaProveedor";
@@ -15,46 +27,39 @@ function proveedores($parametro)
 function proveedoresAjax()
 {
 	if (empty($_GET)) {
-		http_response_code(409);
-		echo json_encode(['ok' => false, 'error' => "Error al realizar la petición :("]);
-		exit;
+		proveedoresResponderError(409, 'Error al realizar la petición :(');
 	}
 
-	$draw = isset($_GET['draw']) ? (int)$_GET['draw'] : 1;
-	$inicio = isset($_GET['start']) ? (int)$_GET['start'] : 0;
-	$limite = isset($_GET['length']) ? (int)$_GET['length'] : 10;
-	$buscar = isset($_GET['search']['value']) ? $_GET['search']['value'] : '';
+	try {
+		$params = parametrosDataTables();
+		$draw = $params['draw'];
+		$inicio = $params['inicio'];
+		$limite = $params['limite'];
+		$buscar = $params['buscar'];
+		$colIndex = $params['colIndex'];
+		$ordenDir = $params['ordenDir'];
 
-	$columnasMapeadas = ['nombre', 'rif', 'telefono', 'correo', 'direccion'];
+		$columnasMapeadas = ['nombre', 'rif', 'telefono', 'correo', 'direccion'];
+		$ordenColumna = $columnasMapeadas[$colIndex] ?? 'id_proveedor';
 
+		$modeloProveedores = new ModeloProveedores();
+		$sanitizador = new ModeloSanetizarJSON();
+		$sanitizador->setHashKeys(['id_proveedor']);
+		$proveedores = $sanitizador->sanitizeRecursive($modeloProveedores->consultar($inicio, $limite, $buscar, $ordenColumna, $ordenDir));
 
-	$colIndex = isset($_GET['order'][0]['column']) ? (int)$_GET['order'][0]['column'] : 0;
-	// direccion (asc o desc)
-	$ordenDir = isset($_GET['order'][0]['dir']) && in_array(strtoupper($_GET['order'][0]['dir']), ['ASC', 'DESC']) ? strtoupper($_GET['order'][0]['dir']) : 'DESC';
+		$totalRegistros = $modeloProveedores->contarTotalProveedores('ACT');
+		$totalFiltrados = $buscar !== '' ? $modeloProveedores->contarTotalProveedores('ACT', $buscar) : $totalRegistros;
 
-	$ordenColumna = isset($columnasMapeadas[$colIndex]) ? $columnasMapeadas[$colIndex] : 'id_proveedor';
-
-	if (!preg_match('/^[a-zA-Z_]+$/', $ordenColumna)) {
-		$ordenColumna = 'id_proveedor';
+		echo json_encode([
+			'draw' => $draw,
+			'recordsTotal' => $totalRegistros,
+			'recordsFiltered' => $totalFiltrados,
+			'data' => is_array($proveedores) ? $proveedores : [],
+		]);
+	} catch (\Throwable $e) {
+		error_log('Error en proveedoresAjax: ' . $e->getMessage());
+		proveedoresResponderError(500, 'No se pudieron cargar los proveedores.');
 	}
-
-	$modeloProveedores = new ModeloProveedores();
-	$sanitizador = new ModeloSanetizarJSON();
-	$sanitizador->setHashKeys(['id_proveedor']);
-	$proveedores = $sanitizador->sanitizeRecursive($modeloProveedores->consultar($inicio, $limite, $buscar, $ordenColumna, $ordenDir));
-
-	$totalRegistros = $modeloProveedores->contarTotalProveedores('ACT');
-	$totalFiltrados = !empty($buscar) ? $modeloProveedores->contarTotalProveedores('ACT', $buscar) : $totalRegistros;
-
-	//datos que se le envia al js (esto es estandar de datatable)
-	$response = [
-		"draw" => $draw,
-		"recordsTotal" => $totalRegistros,
-		"recordsFiltered" => $totalFiltrados,
-		"data" => is_array($proveedores) ? $proveedores : []
-	];
-
-	echo json_encode($response);
 	exit;
 }
 
@@ -67,46 +72,39 @@ function papelera($parametro)
 function proveedoresPapeleraAjax()
 {
 	if (empty($_GET)) {
-		http_response_code(409);
-		echo json_encode(['ok' => false, 'error' => "Error al realizar la petición :("]);
-		exit;
+		proveedoresResponderError(409, 'Error al realizar la petición :(');
 	}
 
-	$draw = isset($_GET['draw']) ? (int)$_GET['draw'] : 1;
-	$inicio = isset($_GET['start']) ? (int)$_GET['start'] : 0;
-	$limite = isset($_GET['length']) ? (int)$_GET['length'] : 10;
-	$buscar = isset($_GET['search']['value']) ? $_GET['search']['value'] : '';
+	try {
+		$params = parametrosDataTables();
+		$draw = $params['draw'];
+		$inicio = $params['inicio'];
+		$limite = $params['limite'];
+		$buscar = $params['buscar'];
+		$colIndex = $params['colIndex'];
+		$ordenDir = $params['ordenDir'];
 
-	$columnasMapeadas = ['nombre', 'rif', 'telefono', 'correo', 'direccion'];
+		$columnasMapeadas = ['nombre', 'rif', 'telefono', 'correo', 'direccion'];
+		$ordenColumna = $columnasMapeadas[$colIndex] ?? 'id_proveedor';
 
+		$modeloProveedores = new ModeloProveedores();
+		$sanitizador = new ModeloSanetizarJSON();
+		$sanitizador->setHashKeys(['id_proveedor']);
+		$proveedores = $sanitizador->sanitizeRecursive($modeloProveedores->papeleraConsultar($inicio, $limite, $buscar, $ordenColumna, $ordenDir));
 
-	$colIndex = isset($_GET['order'][0]['column']) ? (int)$_GET['order'][0]['column'] : 0;
-	// direccion (asc o desc)
-	$ordenDir = isset($_GET['order'][0]['dir']) && in_array(strtoupper($_GET['order'][0]['dir']), ['ASC', 'DESC']) ? strtoupper($_GET['order'][0]['dir']) : 'DESC';
+		$totalRegistros = $modeloProveedores->contarTotalProveedores('DES');
+		$totalFiltrados = $buscar !== '' ? $modeloProveedores->contarTotalProveedores('DES', $buscar) : $totalRegistros;
 
-	$ordenColumna = isset($columnasMapeadas[$colIndex]) ? $columnasMapeadas[$colIndex] : 'id_proveedor';
-
-	if (!preg_match('/^[a-zA-Z_]+$/', $ordenColumna)) {
-		$ordenColumna = 'id_proveedor';
+		echo json_encode([
+			'draw' => $draw,
+			'recordsTotal' => $totalRegistros,
+			'recordsFiltered' => $totalFiltrados,
+			'data' => is_array($proveedores) ? $proveedores : [],
+		]);
+	} catch (\Throwable $e) {
+		error_log('Error en proveedoresPapeleraAjax: ' . $e->getMessage());
+		proveedoresResponderError(500, 'No se pudo cargar la papelera de proveedores.');
 	}
-
-	$modeloProveedores = new ModeloProveedores();
-	$sanitizador = new ModeloSanetizarJSON();
-	$sanitizador->setHashKeys(['id_proveedor']);
-	$proveedores = $sanitizador->sanitizeRecursive($modeloProveedores->papeleraConsultar($inicio, $limite, $buscar, $ordenColumna, $ordenDir));
-
-	$totalRegistros = $modeloProveedores->contarTotalProveedores('DES');
-	$totalFiltrados = !empty($buscar) ? $modeloProveedores->contarTotalProveedores('DES', $buscar) : $totalRegistros;
-
-	//datos que se le envia al js (esto es estandar de datatable)
-	$response = [
-		"draw" => $draw,
-		"recordsTotal" => $totalRegistros,
-		"recordsFiltered" => $totalFiltrados,
-		"data" => is_array($proveedores) ? $proveedores : []
-	];
-
-	echo json_encode($response);
 	exit;
 }
 
@@ -166,6 +164,9 @@ function insertar()
 		http_response_code(409);
 		echo json_encode(['ok' => false, 'error' => $e->getMessage()]);
 		exit;
+	} catch (\Throwable $e) {
+		error_log('Error inesperado en proveedores: ' . $e->getMessage());
+		proveedoresResponderError(500, 'No se pudo procesar la solicitud.');
 	}
 }
 
@@ -220,6 +221,9 @@ function update()
 		http_response_code(409);
 		echo json_encode(['ok' => false, 'error' => $e->getMessage()]);
 		exit;
+	} catch (\Throwable $e) {
+		error_log('Error inesperado en proveedores: ' . $e->getMessage());
+		proveedoresResponderError(500, 'No se pudo procesar la solicitud.');
 	}
 }
 
@@ -281,5 +285,8 @@ function editar()
 		http_response_code(409);
 		echo json_encode(['ok' => false, 'error' => $e->getMessage()]);
 		exit;
+	} catch (\Throwable $e) {
+		error_log('Error inesperado en proveedores: ' . $e->getMessage());
+		proveedoresResponderError(500, 'No se pudo procesar la solicitud.');
 	}
 }

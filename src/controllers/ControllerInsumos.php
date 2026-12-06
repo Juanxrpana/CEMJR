@@ -4,6 +4,17 @@ use App\modelos\ModeloInsumo;
 use App\modelos\ModeloBitacora;
 use App\modelos\ModeloSanetizarJSON;
 
+/** Responde un error JSON uniforme para los endpoints de inventario. */
+function insumosResponderError(int $codigo, string $mensaje): void
+{
+	if (ob_get_length()) {
+		ob_clean();
+	}
+	http_response_code($codigo);
+	header('Content-Type: application/json; charset=utf-8');
+	echo json_encode(['ok' => false, 'error' => $mensaje], JSON_UNESCAPED_UNICODE);
+	exit;
+}
 
 function insumos($parametro)
 {
@@ -25,10 +36,15 @@ function insumos($parametro)
 
 function insumosAjax()
 {
-	$modeloInsumo = new ModeloInsumo();
-	$sanetizar = new ModeloSanetizarJSON();
-	$sanetizar->setHashKeys(['id_insumo']);
-	echo json_encode($sanetizar->sanitizeRecursive($modeloInsumo->insumos()));
+	try {
+		$modeloInsumo = new ModeloInsumo();
+		$sanetizar = new ModeloSanetizarJSON();
+		$sanetizar->setHashKeys(['id_insumo']);
+		echo json_encode($sanetizar->sanitizeRecursive($modeloInsumo->insumos()));
+	} catch (\Throwable $e) {
+		error_log('Error en insumosAjax: ' . $e->getMessage());
+		insumosResponderError(500, 'No se pudieron cargar los insumos.');
+	}
 }
 
 
@@ -47,54 +63,47 @@ function InsumosVencidos($parametro)
 function vencidos()
 {
 	if (empty($_GET)) {
-		http_response_code(409);
-		echo json_encode(['ok' => false, 'error' => "Error al realizar la petición :("]);
-		exit;
+		insumosResponderError(409, 'Error al realizar la petición :(');
 	}
 
-	$draw = isset($_GET['draw']) ? (int)$_GET['draw'] : 1;
-	$inicio = isset($_GET['start']) ? (int)$_GET['start'] : 0;
-	$limite = isset($_GET['length']) ? (int)$_GET['length'] : 10;
-	$buscar = isset($_GET['search']['value']) ? $_GET['search']['value'] : '';
+	try {
+		$params = parametrosDataTables();
+		$draw = $params['draw'];
+		$inicio = $params['inicio'];
+		$limite = $params['limite'];
+		$buscar = $params['buscar'];
+		$colIndex = $params['colIndex'];
+		$ordenDir = $params['ordenDir'];
 
-	$columnasMapeadas = ['nombre', 'proveedor', 'fechaDeIngreso', 'fechaDeVencimiento', 'cantidad_entrada', 'precio_entrada', 'precio_entrada', 'numero_de_lote'];
+		$columnasMapeadas = ['nombre', 'proveedor', 'fechaDeIngreso', 'fechaDeVencimiento', 'cantidad_entrada', 'precio_entrada', 'precio_entrada', 'numero_de_lote'];
+		$ordenColumna = $columnasMapeadas[$colIndex] ?? 'id_entrada';
 
-	$colIndex = isset($_GET['order'][0]['column']) ? (int)$_GET['order'][0]['column'] : 0;
+		$modeloInsumo = new ModeloInsumo();
+		$sanetizar = new ModeloSanetizarJSON();
+		$sanetizar->setHashKeys(['id_insumo', 'id_insumo_e', 'id_entradaDeInsumo', 'id_entrada', 'id_proveedor']);
 
-	$ordenDir = isset($_GET['order'][0]['dir']) && in_array(strtoupper($_GET['order'][0]['dir']), ['ASC', 'DESC']) ? strtoupper($_GET['order'][0]['dir']) : 'DESC';
-
-	$ordenColumna = isset($columnasMapeadas[$colIndex]) ? $columnasMapeadas[$colIndex] : 'id_entrada';
-	if (!preg_match('/^[a-zA-Z_]+$/', $ordenColumna)) {
-		$ordenColumna = 'id_entrada';
-	}
-
-	$modeloInsumo = new ModeloInsumo();
-	$sanetizar = new ModeloSanetizarJSON();
-	$sanetizar->setHashKeys(['id_insumo', 'id_insumo_e', 'id_entradaDeInsumo', 'id_entrada', 'id_proveedor']);
-
-	$vencidos = $modeloInsumo->InsumosVencidos($inicio, $limite, $buscar, $ordenColumna, $ordenDir);
-	$tasa = (float)tasaCambioActual();
-	if (is_array($vencidos)) {
+		$vencidos = $modeloInsumo->InsumosVencidos($inicio, $limite, $buscar, $ordenColumna, $ordenDir);
+		$tasa = (float)tasaCambioActual();
 		foreach ($vencidos as &$vencido) {
 			$precioUsd = (float)($vencido['precio_entrada'] ?? 0);
 			$vencido['precio_entrada_bs'] = $tasa > 0 ? $precioUsd * $tasa : 0;
 		}
 		unset($vencido);
+		$vencidos = $sanetizar->sanitizeRecursive($vencidos);
+
+		$totalRegistros = $modeloInsumo->contarTotalInsumosVencidos();
+		$totalFiltrados = $buscar !== '' ? $modeloInsumo->contarTotalInsumosVencidos($buscar) : $totalRegistros;
+
+		echo json_encode([
+			'draw' => $draw,
+			'recordsTotal' => $totalRegistros,
+			'recordsFiltered' => $totalFiltrados,
+			'data' => is_array($vencidos) ? $vencidos : [],
+		]);
+	} catch (\Throwable $e) {
+		error_log('Error en vencidos: ' . $e->getMessage());
+		insumosResponderError(500, 'No se pudieron cargar los insumos vencidos.');
 	}
-	$vencidos = $sanetizar->sanitizeRecursive($vencidos);
-
-	$totalRegistros = $modeloInsumo->contarTotalInsumosVencidos();
-	$totalFiltrados = !empty($buscar) ? $modeloInsumo->contarTotalInsumosVencidos($buscar) : $totalRegistros;
-
-	//datos que se le envia al js (esto es estandar de datatable)
-	$response = [
-		"draw" => $draw,
-		"recordsTotal" => $totalRegistros,
-		"recordsFiltered" => $totalFiltrados,
-		"data" => is_array($vencidos) ? $vencidos : []
-	];
-
-	echo json_encode($response);
 	exit;
 }
 
@@ -462,44 +471,39 @@ function papelera($parametro)
 function papeleraInsumosAjax()
 {
 	if (empty($_GET)) {
-		http_response_code(409);
-		echo json_encode(['ok' => false, 'error' => "Error al realizar la petición :("]);
-		exit;
+		insumosResponderError(409, 'Error al realizar la petición :(');
 	}
 
-	$draw = isset($_GET['draw']) ? (int)$_GET['draw'] : 1;
-	$inicio = isset($_GET['start']) ? (int)$_GET['start'] : 0;
-	$limite = isset($_GET['length']) ? (int)$_GET['length'] : 10;
-	$buscar = isset($_GET['search']['value']) ? $_GET['search']['value'] : '';
+	try {
+		$params = parametrosDataTables();
+		$draw = $params['draw'];
+		$inicio = $params['inicio'];
+		$limite = $params['limite'];
+		$buscar = $params['buscar'];
+		$colIndex = $params['colIndex'];
+		$ordenDir = $params['ordenDir'];
 
-	$columnasMapeadas = ['id_insumo', 'imagen', 'nombre', 'descripcion', 'marca', 'medida', 'precio', 'stockMinimo', 'iva', 'cantidad_inventario'];
+		$columnasMapeadas = ['id_insumo', 'imagen', 'nombre', 'descripcion', 'marca', 'medida', 'precio', 'stockMinimo', 'iva', 'cantidad_inventario'];
+		$ordenColumna = $columnasMapeadas[$colIndex] ?? 'id_insumo';
 
-	$colIndex = isset($_GET['order'][0]['column']) ? (int)$_GET['order'][0]['column'] : 0;
+		$modeloInsumo = new ModeloInsumo();
+		$sanetizar = new ModeloSanetizarJSON();
+		$sanetizar->setHashKeys(['id_insumo']);
 
-	$ordenDir = isset($_GET['order'][0]['dir']) && in_array(strtoupper($_GET['order'][0]['dir']), ['ASC', 'DESC']) ? strtoupper($_GET['order'][0]['dir']) : 'DESC';
+		$data = $sanetizar->sanitizeRecursive($modeloInsumo->papelera($inicio, $limite, $buscar, $ordenColumna, $ordenDir));
 
-	$ordenColumna = isset($columnasMapeadas[$colIndex]) ? $columnasMapeadas[$colIndex] : 'id_insumo';
+		$totalRegistros = $modeloInsumo->contarTotal();
+		$totalFiltrados = $buscar !== '' ? $modeloInsumo->contarTotal($buscar) : $totalRegistros;
 
-	$modeloInsumo = new ModeloInsumo();
-	$sanetizar = new ModeloSanetizarJSON();
-	$sanetizar->setHashKeys(['id_insumo']);
-
-	if (!preg_match('/^[a-zA-Z_]+$/', $ordenColumna)) {
-		$ordenColumna = 'id_insumo';
+		echo json_encode([
+			'draw' => $draw,
+			'recordsTotal' => $totalRegistros,
+			'recordsFiltered' => $totalFiltrados,
+			'data' => is_array($data) ? $data : [],
+		]);
+	} catch (\Throwable $e) {
+		error_log('Error en papeleraInsumosAjax: ' . $e->getMessage());
+		insumosResponderError(500, 'No se pudo cargar la papelera de insumos.');
 	}
-	$data = $sanetizar->sanitizeRecursive($modeloInsumo->papelera($inicio, $limite, $buscar, $ordenColumna, $ordenDir));
-
-	$totalRegistros = $modeloInsumo->contarTotal();
-	$totalFiltrados = !empty($buscar) ? $modeloInsumo->contarTotal($buscar) : $totalRegistros;
-
-	//datos que se le envia al js (esto es estandar de datatable)
-	$response = [
-		"draw" => $draw,
-		"recordsTotal" => $totalRegistros,
-		"recordsFiltered" => $totalFiltrados,
-		"data" => is_array($data) ? $data : []
-	];
-
-	echo json_encode($response);
 	exit;
 }

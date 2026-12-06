@@ -132,18 +132,21 @@ function perfilApk()
 		$modelo->setIdUsuario($_SESSION['id_usuario']);
 		$perfil = $modelo->seleccionarUsuarioApk();
 
-		if (!$perfil || empty($perfil)) {
-			throw new \Exception("No se encontró el perfil.");
+		if (!is_array($perfil) || empty($perfil)) {
+			if (is_string($perfil)) {
+				error_log('Perfil APK: ' . $perfil);
+			}
+			throw new \RuntimeException('No se encontró el perfil.');
 		}
 
 		// Nunca enviar datos sensibles al móvil
-		unset($perfil['password']);
-		unset($perfil['token_session']);
+		unset($perfil['password'], $perfil['token_session']);
 
 		echo json_encode(Cifrado::cifrarRespuesta(['ok' => true, 'data' => $perfil]));
 	} catch (\Throwable $e) {
+		error_log('Error en perfilApk: ' . $e->getMessage());
 		http_response_code(500);
-		echo json_encode(Cifrado::cifrarRespuesta(["ok" => false, "error" => $e->getMessage()]));
+		echo json_encode(Cifrado::cifrarRespuesta(['ok' => false, 'error' => 'No se pudo obtener el perfil.']));
 	}
 	exit;
 }
@@ -179,15 +182,20 @@ function editarPerfilApk()
 		if (is_array($resultado) && $resultado[0] === "exito") {
 			echo json_encode(Cifrado::cifrarRespuesta(['ok' => true, 'imagen' => $resultado[1]]));
 		} else {
+			if (is_string($resultado)) {
+				error_log('Editar perfil APK: ' . $resultado);
+			}
 			http_response_code(409);
-			echo json_encode(Cifrado::cifrarRespuesta(['ok' => false, 'error' => is_string($resultado) ? $resultado : 'No se pudo actualizar el perfil.']));
+			echo json_encode(Cifrado::cifrarRespuesta(['ok' => false, 'error' => 'No se pudo actualizar el perfil.']));
 		}
 	} catch (\InvalidArgumentException $e) {
+		error_log('Perfil APK inválido: ' . $e->getMessage());
 		http_response_code(400);
-		echo json_encode(Cifrado::cifrarRespuesta(['ok' => false, 'error' => $e->getMessage()]));
+		echo json_encode(Cifrado::cifrarRespuesta(['ok' => false, 'error' => 'Datos del perfil inválidos.']));
 	} catch (\Throwable $e) {
+		error_log('Error en editarPerfilApk: ' . $e->getMessage());
 		http_response_code(500);
-		echo json_encode(Cifrado::cifrarRespuesta(['ok' => false, 'error' => 'Error interno: ' . $e->getMessage()]));
+		echo json_encode(Cifrado::cifrarRespuesta(['ok' => false, 'error' => 'No se pudo actualizar el perfil.']));
 	}
 	exit;
 }
