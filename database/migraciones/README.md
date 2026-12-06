@@ -29,7 +29,7 @@ inconsistentes. Haz un respaldo antes:
 | 005 | `005_permisos_respaldo_cemjr_app.sql` | Otorga a `cemjr_app` `SELECT` sobre `mysql.proc` para que `mysqldump --routines` pueda incluir procedimientos y funciones almacenadas en los respaldos. |
 | 006 | `006_usuario_y_permisos_respaldo.sql` | Consolida la creación de `cemjr_app` y todos sus permisos, incluidos los globales de respaldo y `SELECT ON mysql.proc`. Es idempotente y sirve para instalaciones nuevas o para asegurar el usuario antes de habilitar los respaldos. |
 | 007 | `007_patologia_unica_y_trigger_enfermo.sql` | Evita patologías duplicadas por paciente/día con `fecha_dia` + `uq_patologia_paciente_dia`; conserva una copia de los duplicados y recrea el trigger `ENFERMO` en una sola sentencia. |
-| 008 | `008_hospitalizacion_control.sql` | Agrega `hospitalizacion.control_id_control` con FK a `control` para asociar cada hospitalización con su control clínico. Las filas antiguas quedan `NULL` y usan el fallback del modelo. |
+| 008 | `008_hospitalizacion_control.sql` | Agrega `hospitalizacion.control_id_control` con FK a `control` para asociar cada hospitalización con su control clínico. Es idempotente: omite columna, índice o FK si ya existen. Las filas antiguas quedan `NULL` y usan el fallback del modelo. |
 
 ## Notas sobre la 006
 

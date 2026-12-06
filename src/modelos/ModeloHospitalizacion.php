@@ -11,7 +11,7 @@ class ModeloHospitalizacion extends ModelBase
     private $idH, $fechaHora, $idInsumo, $nombreInsumo, $cantidadIns, $idServicio, $fechaControl, $idInsH, $idInsElim, $idInsumosA, $cantidadE, $cantidadA, $fechaHoraFinal, $monto, $montoME, $total, $totalME, $tarifaHora, $tarifaHoraME, $patologiasId, $sintomasId, $cantidadSer, $severidad, $nota, $fechaRegreso, $diagnostico, $historial, $indicaciones, $cedula, $id_paciente, $id_doctor, $idServiceElim;
 
     // lista blanca de columnas permitidas
-    private $columnasPermitidas = ['cedula', 'nombre', 'apellido', 'diagnostico', 'nombredoc'];
+    private $columnasPermitidas = ['cedula', 'nombre', 'apellido', 'diagnostico', 'nombredoc', 'fecha_hora_inicio', 'total'];
     private $ordenesPermitidos = ['ASC', 'DESC'];
 
     public function __construct($dbSystem = true)

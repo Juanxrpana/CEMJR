@@ -9,7 +9,7 @@ import {
 } from "../../js/generic/funtionGeneric.js";
 import { traerSerevicio } from "../../js/hospitalizacion/reutilizableHospitalizacion.js";
 import { inicializarValidacionFormulario, chulitoYX } from "../generic/expresionesModulares.js";
-import { initConversion } from "../generic/coversion.js";
+import { initConversion, tasaGuardada, valorDolar } from "../generic/coversion.js";
 
 const url = "/Hospitalizacion";
 const modalAHospBoots = new bootstrap.Modal(document.getElementById("modal-agregar-hospitalizacion"));
@@ -37,7 +37,7 @@ iHME.addEventListener("keyup", function () {
     iHS.value = iHME.value;
 });
 
-let storedDolar = localStorage.getItem("valorDelDolar");
+let storedDolar = tasaGuardada();
 let mPDolar = localStorage.getItem("costoMoEx");
 let bsM = mPDolar * storedDolar;
 localStorage.setItem("costo", bsM);
@@ -157,11 +157,18 @@ async function mostrarInf(indice, idH) {
         totalMontoI = 0;
     }
 
-    let total = totalMontoI + monto;
-    let storedDolar = localStorage.getItem("valorDelDolar");
+    // totalMontoI está en USD; monto está en Bs y montoMoEx en USD.
+    let storedDolar = tasaGuardada();
+    if (!storedDolar || storedDolar <= 0) {
+        const infoTasa = await valorDolar();
+        storedDolar = Number(infoTasa?.tasa) || 0;
+    }
+    if (!storedDolar || storedDolar <= 0) {
+        throw new Error("No se pudo obtener una tasa de cambio válida.");
+    }
 
-    let totalMontoIMoEx = totalMontoI / storedDolar;
-    let totalME = totalMontoIMoEx + montoMoEx;
+    let total = totalMontoI * storedDolar + monto;
+    let totalME = totalMontoI + montoMoEx;
 
     monto = parseFloat(monto);
     montoMoEx = parseFloat(montoMoEx);

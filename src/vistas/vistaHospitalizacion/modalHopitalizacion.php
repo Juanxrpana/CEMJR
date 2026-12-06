@@ -4,7 +4,7 @@
     <!-- Párrafo oculto para cerrar (igual que el original) -->
     <p class="text-center text-white fw-bolder d-none" id="pModalOculto" data-bs-dismiss="modal">Presione clic</p>
 
-    <div class="modal-dialog modal-md" id="divModal">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable" id="divModal">
         <div class="modal-content tamaño-modal hospit">
 
             <div class="modal-header border-0 pb-0">
@@ -28,6 +28,27 @@
                 <input type="hidden" name="fecha" id="fechaHoy">
                 <input type="hidden" name="id_usuario_bitacora" value="<?= $_SESSION['id_usuario'] ?>">
 
+                <!-- Guía de pasos -->
+                <div class="border rounded-3 p-3 mb-3">
+                    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                        <span class="badge text-bg-primary">1. Paciente</span>
+                        <span class="text-muted small">→</span>
+                        <span class="badge text-bg-secondary">2. Doctor</span>
+                        <span class="text-muted small">→</span>
+                        <span class="badge text-bg-secondary">3. Servicios</span>
+                        <span class="text-muted small">→</span>
+                        <span class="badge text-bg-secondary">4. Insumos</span>
+                        <span class="text-muted small">→</span>
+                        <span class="badge text-bg-secondary">5. Datos clínicos</span>
+                        <span class="text-muted small">→</span>
+                        <span class="badge text-bg-success">6. Guardar</span>
+                    </div>
+                    <p class="small text-muted mb-0">
+                        Complete el formulario en ese orden. Los servicios y los insumos son opcionales;
+                        la historia clínica, la severidad y el diagnóstico son obligatorios.
+                    </p>
+                </div>
+
                 <!-- SECCIÓN: BUSCAR PACIENTE -->
                 <div class="ms-4 me-4 mt-3 mb-4">
                     <div class="row align-items-center g-2">
@@ -35,7 +56,8 @@
                         <!-- Buscador por cédula -->
                         <div class="col-12 col-sm-10 col-md-8 col-lg-6 col-xl-5">
 
-                            <label class="label-custom">Buscar paciente</label>
+                            <label class="label-custom">1. Paciente</label>
+                            <p class="small text-muted mb-2">Busque por cédula. Si no existe, use “Ir a agregar paciente”.</p>
 
                             <div class="campo-custom">
                                 <div class="input-custom" id="divGrp_cedula">
@@ -103,7 +125,8 @@
                 <div class="d-none" id="contenedorFormAgregar">
 
                     <!-- ── DOCTOR ── -->
-                    <label class="label-custom">Seleccione el doctor</label>
+                    <label class="label-custom">2. Doctor tratante</label>
+                    <p class="small text-muted mb-2">Seleccione el médico responsable de la hospitalización.</p>
 
                     <?php if (empty($doctores)): ?>
                         <p class="fw-bolder text-danger mb-3">
@@ -150,7 +173,8 @@
 
                     <!-- ── SERVICIO MÉDICO ── -->
                     <div class="d-flex justify-content-between align-items-center mt-5 mb-3">
-                        <h6 class="fw-bold mt-2 ms-2 mb-2 col-9 ">Servicio médico</h6>
+                        <h6 class="fw-bold mt-2 ms-2 mb-2 col-9 ">3. Servicios médicos</h6>
+                        <p class="small text-muted ms-2 mb-2">Agregue los servicios que se cobrarán durante la hospitalización.</p>
 
                         <!-- Botón agregar (visible cuando ya hay al menos un servicio) -->
                         <a href="#" class="d-none d-flex align-items-center gap-1 text-decoration-none color-icono fw-bold azul"
@@ -187,7 +211,8 @@
 
                     <!-- ── MEDICAMENTOS / INSUMOS ── -->
                     <div class="d-flex justify-content-between align-items-center mt-5 mb-4">
-                        <h6 class="fw-bold mt-2 ms-2 col-9 mb-2 mt-2">Medicamento y precio</h6>
+                        <h6 class="fw-bold mt-2 ms-2 col-9 mb-2 mt-2">4. Medicamentos e insumos</h6>
+                        <p class="small text-muted ms-2 mb-2">Opcional. Agregue solo los insumos que se consumirán.</p>
 
 
                         <!-- Botón agregar más insumos (visible cuando ya hay alguno) -->
@@ -220,7 +245,8 @@
                     <div class="mb-3" id="div-insumosA"></div>
 
                     <!-- ── HISTORIA CLÍNICA ── -->
-                    <h5 class="text-center fw-bold mt-4 mb-3">Historia clínica</h5>
+                    <h5 class="text-center fw-bold mt-4 mb-2">5. Datos clínicos</h5>
+                    <p class="text-center small text-muted mb-3">Historia clínica, severidad y diagnóstico.</p>
 
                     <div class="campo-custom">
                         <div class="input-custom" style="align-items: flex-start;">
@@ -286,7 +312,7 @@
                                 </svg>
                             </span>
                             <textarea class="txt-custom input-validar" rows="3" placeholder="Diagnóstico del paciente"
-                                id="floatingTextarea2" name="diagnostico"></textarea>
+                                id="floatingTextarea2" name="diagnostico" required></textarea>
                             <span class="icono-der">
                                 <svg class="check d-none" width="22" height="22" fill="currentColor" viewBox="0 0 16 16">
                                     <path d="M12.736 3.97a.733.733 0 0 1 1.047 0c.286.289.29.756.01 1.05L7.88 12.01a.733.733 0 0 1-1.065.02L3.217 8.384a.757.757 0 0 1 0-1.06.733.733 0 0 1 1.047 0l3.052 3.093 5.4-6.425a.247.247 0 0 1 .02-.022Z" />
@@ -298,6 +324,32 @@
                         </div>
                         <p class="error-msg d-none"></p>
 
+                    </div>
+
+                    <!-- Resumen antes de guardar -->
+                    <div class="border rounded-3 p-3 mt-4">
+                        <p class="fw-bold mb-2"><i class="bi bi-clipboard-check me-1"></i> Resumen de la hospitalización</p>
+                        <div class="row g-2 small">
+                            <div class="col-12 col-md-6">
+                                <span class="text-muted">Paciente:</span>
+                                <span class="fw-semibold" id="resumenPacienteH">Sin seleccionar</span>
+                            </div>
+                            <div class="col-12 col-md-6">
+                                <span class="text-muted">Doctor:</span>
+                                <span class="fw-semibold" id="resumenDoctorH">Sin seleccionar</span>
+                            </div>
+                            <div class="col-6">
+                                <span class="text-muted">Servicios:</span>
+                                <span class="fw-semibold" id="resumenServiciosH">0</span>
+                            </div>
+                            <div class="col-6">
+                                <span class="text-muted">Insumos:</span>
+                                <span class="fw-semibold" id="resumenInsumosH">0</span>
+                            </div>
+                        </div>
+                        <p class="small text-muted mb-0 mt-2">
+                            El total en Bs/USD se calcula al cerrar la hospitalización.
+                        </p>
                     </div>
 
                 </div><!-- /contenedorFormAgregar -->

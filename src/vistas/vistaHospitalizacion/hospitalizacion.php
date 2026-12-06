@@ -25,7 +25,7 @@
             </div>
 
             <div class="d-flex justify-content-end <?= $vistaActiva != 'hospitalizacion' ? 'd-none' : '' ?>">
-                <div class="fondoPH mb-2 color-letras" id="btnPH" data-bs-toggle="modal" data-bs-target="#modal-agregar-precio-hora">
+                <div class="fondoPH mb-2 color-letras" id="btnPH" title="Se usa para calcular el total al cerrar la hospitalización" data-bs-toggle="modal" data-bs-target="#modal-agregar-precio-hora">
 
                     <p class="fw-bolder p-0 pt m-0">Costo por Hora</p>
                     <div class="d-flex justify-content-center">
@@ -120,6 +120,8 @@
                             <th>Apellido</th>
                             <th>Diagnostico</th>
                             <th>Doctor asignado</th>
+                            <th>Ingreso</th>
+                            <th>Total (Bs)</th>
 
 
                             <th>Acciones</th>

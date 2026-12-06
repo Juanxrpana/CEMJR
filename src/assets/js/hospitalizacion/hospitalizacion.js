@@ -15,7 +15,7 @@ import {
   inicializarValidacionFormulario,
   chulitoYX,
 } from "../generic/expresionesModulares.js";
-import { initConversion } from "../generic/coversion.js";
+import { initConversion, tasaGuardada, valorDolar } from "../generic/coversion.js";
 import { inicializarBotonCedulaMenor } from "../generic/cedulaMenor.js";
 
 inicializarBotonCedulaMenor();
@@ -73,6 +73,55 @@ const btnGuardarCH = document.querySelector("#btnCH");
 const alertaNoHayPrecioH = document.getElementById("alertaPrecioHora");
 const btnAgregar = document.getElementById("btnAgregarH");
 const btn_open_modal_paciente = document.getElementById("aPaciente");
+
+// Resumen visual del formulario de hospitalización
+const resumenPacienteH = document.getElementById("resumenPacienteH");
+const resumenDoctorH = document.getElementById("resumenDoctorH");
+const resumenServiciosH = document.getElementById("resumenServiciosH");
+const resumenInsumosH = document.getElementById("resumenInsumosH");
+
+const actualizarResumenH = () => {
+  const paciente = document.getElementById("p-paciente")?.textContent.trim();
+  const doctorSelect = document.getElementById("doctorS");
+  const doctor = doctorSelect?.value
+    ? doctorSelect.selectedOptions[0]?.textContent.trim()
+    : "";
+
+  if (resumenPacienteH) {
+    resumenPacienteH.textContent = paciente || "Sin seleccionar";
+  }
+  if (resumenDoctorH) {
+    resumenDoctorH.textContent = doctor || "Sin seleccionar";
+  }
+  if (resumenServiciosH) {
+    resumenServiciosH.textContent =
+      div_services?.querySelectorAll(".divServicio").length ?? 0;
+  }
+  if (resumenInsumosH) {
+    resumenInsumosH.textContent =
+      div_insumos?.querySelectorAll(".insumo-item").length ?? 0;
+  }
+};
+
+if (div_services) {
+  new MutationObserver(actualizarResumenH).observe(div_services, {
+    childList: true,
+    subtree: true,
+  });
+}
+if (div_insumos) {
+  new MutationObserver(actualizarResumenH).observe(div_insumos, {
+    childList: true,
+    subtree: true,
+  });
+}
+document
+  .getElementById("doctorS")
+  ?.addEventListener("change", actualizarResumenH);
+document
+  .getElementById("modal-agregar-hospitalizacion")
+  ?.addEventListener("shown.bs.modal", actualizarResumenH);
+actualizarResumenH();
 // inputs del costo y las horas del servicio
 let iHS = document.getElementById("inpHorasS");
 let iCS = document.getElementById("inpCostoHS");
@@ -81,9 +130,17 @@ let iCME = document.getElementById("inpCostoHMoEx");
 
 const selector = ".exampleTable";
 const url = "/Hospitalizacion";
-let valorDelDolar = localStorage.getItem("valorDelDolar")
-  ? parseFloat(localStorage.getItem("valorDelDolar"))
-  : 0;
+let valorDelDolar = tasaGuardada();
+if (!valorDelDolar || valorDelDolar <= 0) {
+  valorDolar()
+    .then((info) => {
+      const tasa = Number(info?.tasa);
+      if (Number.isFinite(tasa) && tasa > 0) {
+        valorDelDolar = tasa;
+      }
+    })
+    .catch(() => {});
+}
 let horaInicioHosp = 0;
 let dataH = [];
 let dataServices = [];
@@ -426,6 +483,7 @@ const search_paciente = async (cedula) => {
       btnInformacionPaciente.classList.toggle("d-none", false);
       contenedorForm.classList.toggle("d-none", false);
       btnEnviar.classList.toggle("d-none", false);
+      actualizarResumenH();
 
       if (resultado_info) {
         diagnosticoInfor.innerText = `${resultado_info.diagnostico}`;
@@ -453,6 +511,7 @@ const search_paciente = async (cedula) => {
     btnInformacionPaciente.classList.toggle("d-none", true);
     contenedorForm.classList.toggle("d-none", true);
     btnEnviar.classList.toggle("d-none", true);
+    actualizarResumenH();
   } catch (error) {
     console.log(error);
   }
@@ -486,11 +545,16 @@ const mostrarInf = async (indice) => {
   }
 
   let total = totalMontoI + monto;
-  let storedDolar = localStorage.getItem("valorDelDolar");
+  let storedDolar = tasaGuardada();
+  if (!storedDolar || storedDolar <= 0) {
+    const infoTasa = await valorDolar();
+    storedDolar = Number(infoTasa?.tasa) || 0;
+  }
   const tasa = Number(storedDolar);
   if (!Number.isFinite(tasa) || tasa <= 0) {
     throw new Error("No se pudo obtener una tasa de cambio válida.");
   }
+  valorDelDolar = tasa;
   let totalME = totalMontoI + montoMoEx;
   total = totalMontoI * tasa + monto;
   monto = parseFloat(monto) ? parseFloat(monto) : 0;
@@ -711,6 +775,27 @@ const readHosp = async () => {
     {
       data: "nombredoc",
       render: (data, type, row) => `${data} ${row.apellidodoc}`,
+    },
+    {
+      data: "fecha_hora_inicio",
+      render: (data) => {
+        if (!data) return "—";
+        const fecha = new Date(String(data).replace(" ", "T"));
+        if (Number.isNaN(fecha.getTime())) return data;
+        return fecha.toLocaleString("es-VE", {
+          dateStyle: "short",
+          timeStyle: "short",
+        });
+      },
+    },
+    {
+      data: "total",
+      render: (data) => {
+        const total = Number(data);
+        return Number.isFinite(total) && total > 0
+          ? `Bs ${total.toFixed(2)}`
+          : "—";
+      },
     },
     {
       data: null,

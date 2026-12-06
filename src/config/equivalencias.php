@@ -173,6 +173,7 @@ return [
     "selectServiciosD" => "consultar",
     "traerHospP" => "consultar",
     "traerHospR" => "consultar",
+    "traerSesionR" => "consultar",
     "hospitalizacion" => "consultar",
     "hospitalizacionesRealizadas" => "consultar",
     "validarPaciente"  => "consultar",

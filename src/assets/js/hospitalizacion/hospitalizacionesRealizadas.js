@@ -1,3 +1,7 @@
+import { executePetition } from "../generic/funtionGeneric.js";
+
+const url = "/Hospitalizacion";
+
 addEventListener("DOMContentLoaded", function () {
     ////////////////////////////////////////////////////////////////////
     // hospitalizaciones realizadas//
@@ -37,6 +41,9 @@ addEventListener("DOMContentLoaded", function () {
                                     </td>
                                     <td>
                                         ${res["nombredoc"]} ${res["apellidodoc"]}
+                                    </td>
+                                    <td>
+                                        ${res["fecha_hora_inicio"] || "—"}
                                     </td>`;
 
                     // verifico si es administrador o usuario

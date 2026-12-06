@@ -38,7 +38,7 @@ function traerHospP()
     $buscar = isset($_GET['search']['value']) ? $_GET['search']['value'] : '';
 
     // mapeada en el mismo orden que las columnas de la tabla en la vista
-    $columnasMapeadas = ['cedula', 'nombre', 'apellido', 'diagnostico', 'nombredoc']; // ajusta esto a tus columnas reales
+    $columnasMapeadas = ['cedula', 'nombre', 'apellido', 'diagnostico', 'nombredoc', 'fecha_hora_inicio', 'total'];
 
     $colIndex = isset($_GET['order'][0]['column']) ? (int)$_GET['order'][0]['column'] : 0;
     $ordenDir = isset($_GET['order'][0]['dir']) && in_array(strtoupper($_GET['order'][0]['dir']), ['ASC', 'DESC']) ? strtoupper($_GET['order'][0]['dir']) : 'DESC';
@@ -141,6 +141,40 @@ function traerHospR()
     ];
 
     echo json_encode($sanetizacion->sanitizeRecursive($response));
+    exit;
+}
+
+
+function traerSesionR()
+{
+    if (session_status() !== PHP_SESSION_ACTIVE) {
+        session_start();
+    }
+
+    $modeloHosp = new ModeloHospitalizacion();
+    $modeloInicio = new ModeloInicio();
+    $modeloInicio->setIdPersonal($_SESSION['id_personal'] ?? 0);
+    $validacionCargo = $modeloInicio->comprobarCargo();
+
+    $datos = $modeloHosp->selectsHR(0, 500, '', 'id_hospitalizacion', 'DESC');
+    $datos = is_array($datos) ? $datos : [];
+
+    $sanetizacion = new ModeloSanetizarJSON();
+    $sanetizacion->setHashKeys([
+        'id_hospitalizacion',
+        'id_control',
+        'id_paciente',
+        'id_usuario',
+        'id_servicioMedico',
+        'id_entradaDeInsumo',
+        'id_insumo',
+        'id_personal',
+    ]);
+
+    echo json_encode($sanetizacion->sanitizeRecursive([
+        $validacionCargo,
+        $datos,
+    ]));
     exit;
 }
 
