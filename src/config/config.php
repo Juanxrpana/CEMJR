@@ -35,6 +35,11 @@ define('BACKUP_DIR_COS', rtrim($backupDirConfig, '\\/'));
 $backupUploadMb = (int)($_ENV['BACKUP_UPLOAD_MAX_MB'] ?? 256);
 define('BACKUP_UPLOAD_MAX_BYTES', max(1, $backupUploadMb) * 1024 * 1024);
 
+// Límites de seguridad para inspeccionar un ZIP antes de restaurarlo.
+define('BACKUP_UNZIP_MAX_BYTES', 1024 * 1024 * 1024); // 1 GB descomprimido
+define('BACKUP_ZIP_MAX_ENTRIES', 100);
+define('BACKUP_ZIP_MAX_RATIO', 200);
+
 // Tasa de impuesto aplicada a los insumos que tienen IVA activo (insumo.iva = 1).
 // Fuente unica de verdad: la usan el calculo del front (meta tag), el del modelo
 // y el comprobante, para que nunca se desincronicen.

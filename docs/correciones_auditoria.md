@@ -491,6 +491,32 @@ done
 sha256sum -c *.zip.sha256
 ```
 
+### Validación de archivos subidos
+
+Antes de guardar o restaurar un respaldo se valida su estructura y su SQL:
+
+- **Solo Superadmin** puede subir o restaurar.
+- **ZIP:** solo se permiten entradas `.sql`; se rechazan rutas con `..`, rutas absolutas, carpetas, enlaces simbólicos, archivos cifrados, `.php`, `.exe`, `.js`, etc.
+- **ZIP:** se limita el número de entradas, el tamaño descomprimido y la relación de compresión para evitar zip bombs.
+- **ZIP:** debe contener un SQL principal (`bd...sql`) y uno de seguridad (`bdseguri...sql`).
+- **`.sql.gz`:** se valida la firma gzip y se escanea el SQL descomprimido.
+- **SQL:** se rechazan instrucciones peligrosas como `INTO OUTFILE`, `LOAD_FILE`, `LOAD DATA`, `CREATE/ALTER/DROP DATABASE`, `USE mysql/sys`, `CREATE/ALTER/DROP USER`, `GRANT`, `REVOKE`, `SET GLOBAL`, `INSTALL SONAME`, `SHUTDOWN`, `sys_exec` y `sys_eval`.
+- **Defensa adicional:** el usuario de BD que restaura no debe tener `FILE`, `SUPER` ni `CREATE USER`; así un SQL malicioso no puede escribir archivos del sistema ni crear usuarios aunque evada el escaneo.
+
+No se ejecuta ningún archivo del ZIP: solo se leen los `.sql` y se importan como texto.
+
+Opcionalmente se puede pasar el archivo por ClamAV si está instalado:
+
+```bash
+clamscan --no-summary --infected archivo.zip
+```
+
+Pruebas:
+
+```text
+tests/mantenimiento_validacion_test.php  5/5
+```
+
 ### rclone para el usuario `www`
 
 El cron corre como `root`, pero la web corre como `www`. Si `midi-crypt` solo está en `/root/.config/rclone/rclone.conf`, la pestaña **Nube** sale vacía. Hay que dejar una copia legible por `www`:
