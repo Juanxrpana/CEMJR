@@ -73,6 +73,12 @@ esperaError($precioNoArray, 'precio que no es arreglo');
 
 echo "\n=== Precios de insumo ===\n";
 esperaAceptado(function () { modelo()->setPrecioInsumo(['116.00']); }, 'precio de insumo valido');
+
+echo "\n=== OBS-01: precios 1 y 1.00 ===\n";
+esperaAceptado(function () { modelo()->setPrecioServicio(['1']); }, 'servicio con precio 1');
+esperaAceptado(function () { modelo()->setPrecioServicio(['1.00']); }, 'servicio con precio 1.00');
+esperaAceptado(function () { modelo()->setPrecioInsumo(['1']); }, 'insumo con precio 1');
+esperaAceptado(function () { modelo()->setPrecioInsumo(['1.00']); }, 'insumo con precio 1.00');
 esperaError(function () { modelo()->setPrecioInsumo(['-5']); }, 'precio de insumo negativo');
 esperaError(function () { modelo()->setPrecioInsumo(['NaN']); }, 'precio de insumo NaN');
 

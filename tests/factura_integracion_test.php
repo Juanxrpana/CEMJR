@@ -165,6 +165,13 @@ comprobar(
 );
 comprobar(strpos($modelo, 'reservarLotes') !== false, 'existe la reserva de lotes con bloqueo');
 comprobar(strpos($modelo, 'FOR UPDATE') !== false, 'las reservas usan FOR UPDATE');
+
+echo "\n=== OBS-02: lotes vencidos/inactivos ===\n";
+comprobar(strpos($modelo, 'fechaDeVencimiento > CURDATE()') !== false, 'reserva filtra lotes vencidos');
+comprobar(strpos($modelo, "e.estado = 'ACT'") !== false, 'reserva filtra entradas inactivas');
+comprobar(strpos($modelo, "i.estado = 'ACT'") !== false, 'reserva filtra insumos inactivos');
+comprobar(strpos($modelo, 'cantidad_disponible >= :c') !== false, 'descuento impide stock negativo');
+comprobar(strpos($modelo, 'lotes vencidos o inactivos') !== false, 'el mensaje informa lotes no elegibles');
 comprobar(strpos($modelo, "personal_id_personal") !== false, 'se persiste el doctor del servicio');
 
 echo "\n=== Busqueda de paciente (Enter no debe recargar) ===\n";
@@ -462,6 +469,26 @@ foreach ([
 ] as $selector => $descripcion) {
     comprobar(strpos($baseCss, $selector) !== false, $descripcion);
 }
+
+echo "\n=== Hospitalizacion: multi-lote y respuestas ===\n";
+$hospModelo = file_get_contents("$raiz/src/modelos/ModeloHospitalizacion.php");
+$hospCtrl = file_get_contents("$raiz/src/controllers/ControllerHospitalizacion.php");
+comprobar(strpos($hospModelo, 'descontarLotesDisponibles') !== false, 'la reserva consume varios lotes');
+comprobar(
+    preg_match('/descontarLotesDisponibles[\s\S]{0,1500}?FOR UPDATE/', $hospModelo) === 1,
+    'la reserva multi-lote bloquea los lotes'
+);
+comprobar(strpos($hospModelo, 'registrarInsumosHospitalizacion') !== false, 'se registra una fila por lote');
+comprobar(strpos($hospModelo, '"sin_cambios"') !== false, 'la edicion distingue actualizacion sin cambios');
+comprobar(strpos($hospModelo, 'La hospitalización no existe.') !== false, 'la edicion distingue registro inexistente');
+comprobar(strpos($hospCtrl, "'data' => \$_POST") === false, 'guardarH no devuelve el POST');
+comprobar(strpos($hospCtrl, 'No se detectaron cambios.') !== false, 'el controlador responde sin cambios');
+
+echo "\n=== Paciente sin cita en facturacion ===\n";
+comprobar(strpos($ctrl, 'facturaResponderError(404') !== false, 'paciente inexistente responde 404');
+$facturaJs = file_get_contents("$raiz/src/assets/js/factura.js");
+comprobar(strpos($facturaJs, 'peticion.status === 404') !== false, 'el frontend distingue paciente inexistente');
+comprobar(strpos($facturaJs, 'Sin cita facturable') !== false, 'el frontend avisa paciente sin cita');
 
 echo "\n=== Comprobacion final ===\n";
 printf("\n%d pruebas, %d fallos\n", $pruebas, $fallos);

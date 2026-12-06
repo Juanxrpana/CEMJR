@@ -4,7 +4,7 @@
 **Fecha de revisión:** 2026-12-06  
 **Rama/base revisada:** `trayect-4`, commit `f973bf13`  
 **Documento fuente:** `docs/CORRECCIONES_PENDIENTES_AUDITORIA.md`  
-**Alcance:** 92 ítems de la lista, excluyendo AI-T4/H-* y `API-1.2` (app móvil, otro repo).  
+**Alcance:** 91 ítems de la lista, excluyendo AI-T4/H-* y `API-1.2` (app móvil, otro repo).  
 **Método:** revisión estática del código, migraciones, dump SQL, scripts y pruebas. **No se ejecutó la app, la BD ni el VPS.** Los ítems de VPS/runtime quedan como “verificar” o “no verificable”.
 
 ## Cómo leer este documento
@@ -15,7 +15,7 @@
 - **No verificable:** depende de VPS, BD, medición o ejecución real.
 - **Fuera de alcance:** pertenece a AI-T4 u otro repositorio.
 
-**Resumen:** 38 cerrados verificados, 18 parciales, 21 abiertos/no verificables y 15 fuera de alcance.
+**Resumen:** 45 cerrados verificados, 12 parciales, 19 abiertos/no verificables y 15 fuera de alcance.
 
 ---
 
@@ -61,6 +61,13 @@
 | **INV-11** | P2 | `inventarioResponderError()`/`inventarioExigirArray()`; lecturas ya no devuelven 200 `[]` ni 500 vacío. |
 | **DEF-P02** | P2 | `setDireccion()` valida escalar y longitud 8–150; 151/5.000 responden 409. |
 | **RUTAS-WARN** | P3 | Accesos a `partes[]` con `?? ''`/`isset`; `header()` seguido de `die`/`exit`. Falta prueba de log sin warnings. |
+| **DEF-05** | P2 | Multi-lote FIFO en hospitalización: `descontarLotesDisponibles()`, una fila por lote, edición/borrado sobre todas las filas. Sin cambios SQL. |
+| **DEF-06** | P2 | Rutinas legacy eliminadas en la BD en ejecución aparte; runtime ya filtra vencidos/inactivos. |
+| **OBS-01** | P2 | Casos de `1`/`1.00` y totales con IVA añadidos a las pruebas. |
+| **OBS-02** | P2 | Comprobaciones de filtros de vencimiento/estado y guardia de stock añadidas. |
+| **OBS-05** | P2 | Paciente inexistente (404) vs paciente sin cita (200 + mensaje distinto) en facturación. |
+| **OBS-07** | P2 | Hospitalización inexistente y actualización sin cambios devuelven mensajes distintos. |
+| **OBS-11** | P2 | La respuesta de éxito de `guardarH` ya no incluye `$_POST`. |
 
 ---
 
@@ -71,16 +78,10 @@
 | **DEF-P01** | P0 | `update_paciente()` sigue devolviendo `$e->getMessage()` y el controlador lo publica. `insertar()` ya devuelve genérico para PDO. | **Muy baja** | ______ | [ ] Corregir catch + log |
 | **VPS-BACKUP** | P0 | Scripts, checksums y descarga existen; faltan backfill de ZIP viejos, restauración real del `.sql.gz` y retención remota. | Baja (VPS) | ______ | [ ] Verificar en VPS |
 | **VPS-3.3** | P0 | `Db.php` soporta TLS por `DB_SSL_CA`; faltan certificados y `require_secure_transport` en VPS. | Baja (VPS) | ______ | [ ] Verificar en VPS |
-| **INV-10** | P1 | Hospitalización consume un solo lote; no hay multi-lote. | **Alta** | ______ | [ ] Aceptar o rechazo funcional |
+| **INV-10** | P1 | Multi-lote FIFO ya implementado; falta la prueba de concurrencia con BD. | **Alta** | ______ | [ ] Probar concurrencia |
 | **API-2.3** | P1 | `ControllerApi` valida personal del centro, no que el paciente sea del doctor. | Media | ______ | [ ] Entra solo si API móvil se revisa |
 | **API-3.2** | P1 | Perfil y hospitalización devuelven datos sensibles (cédula, teléfono, correo, rol, clínicos). | Media | ______ | [ ] Entra solo si API móvil se revisa |
 | **VPS-3.2** | P1 | `database/segurity.sql` no versiona `UNIQUE(usuario)`. | Baja (SQL) | ______ | [ ] Añadir al dump/migración |
-| **DEF-05** | P2 | Un solo lote; se decidió no implementar multi-lote. | Alta | ______ | [ ] Aceptar deuda |
-| **DEF-06** | P2 | Runtime correcto; quedan `DescontarLotes` y `devolver_insumo_hospitalizacion` en dump. | Baja (SQL) | ______ | [ ] Dejar a DB-05 |
-| **OBS-01** | P2 | Faltan pruebas funcionales de totales. | Baja (tests) | ______ | [ ] Añadir pruebas |
-| **OBS-02** | P2 | Faltan pruebas de lote vencido. | Baja (tests) | ______ | [ ] Añadir pruebas |
-| **OBS-07** | P2 | Detecta inexistente con “Fallo”, pero no distingue actualización sin cambios. | Baja | ______ | [ ] Mensajes funcionales |
-| **OBS-11** | P2 | `guardarH` devuelve `$_POST` en el éxito. | **Muy baja** | ______ | [ ] Quitar `$_POST` |
 | **API-3.3** | P2 | 401 sin cifrar, listas crudas y contratos mixtos. | Media/alta | ______ | [ ] Obviar o alinear si la app lo exige |
 | **VPS-4.1** | P2 | Falta runbook de error log/rotación/monitoreo. | Baja (docs) | ______ | [ ] Documentar |
 | **DB-SCHEMA** | P2 | Sin `schema_migrations` ni versión única del esquema. | Media | ______ | [ ] Registrar migraciones |
@@ -100,8 +101,6 @@
 | **API-4.3** | P1 | `mostrarTodasCitasHoy()` y `mostrarHospitalizacionesApk()` sin `LIMIT`. | Baja | ______ | [ ] Añadir paginación |
 | **VPS-4.3** | P1 | Alertas CPU/memoria. | VPS | ______ | [ ] Verificar o skip |
 | **INV-08** | P2 | `id_insumo_e` no está en `setHashKeys` de `ControllerEntrada`. | **Muy baja** | ______ | [ ] Añadir hash |
-| **OBS-05** | P2 | No distingue paciente inexistente de paciente sin cita facturable. | Baja | ______ | [ ] Mensajes distintos |
-| **OBS-13** | P2 | Registro huérfano manual. | Manual | ______ | [ ] Documentar/skip |
 | **API-4.1** | P2 | TTFB sin nueva medición. | VPS | ______ | [ ] Medir o skip |
 | **API-FECHA** | P2 | `inicio=hoy` y rangos sin reejecutar. | Baja | ______ | [ ] Probar |
 | **DB-03** | P2 | Vistas con `DEFINER=root` en dump. | Baja (SQL) | ______ | [ ] Ajustar definer/security |
@@ -126,18 +125,25 @@
 | **H-06/H-07/H-08, H-11, H-14, H-15, AI-CTX, AI-DOCS** | AI-T4 / documentación del componente inteligente. |
 | **API-1.2** | SSL Pinning: app móvil, otro repositorio. |
 
+### Verificación ejecutada (2026-12-06)
+
+- `php -l` sin errores en `ModeloHospitalizacion.php`, `ControllerHospitalizacion.php`, `ControllerFactura.php` y las pruebas modificadas.
+- `node --check src/assets/js/factura.js` sin errores.
+- `php tests/factura_calculo_test.php`: **19 pruebas, 0 fallos**.
+- `php tests/factura_integracion_test.php`: **193 pruebas, 3 fallos preexistentes** (frases/estructuras que cambiaron en fases anteriores: validación de pagos, `createCliente` y `botonPC`). No provienen de esta tanda.
+- `php tests/factura_validacion_test.php`: no ejecutable sin `vendor/autoload.php` (dependencias PHP no instaladas en este entorno).
+
 ---
 
 ## 5. Discrepancias importantes con el MD
 
 - **DEF-P01 figura como cerrado, pero no lo está del todo:** `update_paciente()` sigue exponiendo `getMessage()`. Es el falso cierre más importante.
 - **RUTAS-WARN figura abierto**, pero el router ya está casi corregido; solo falta prueba de log.
-- **DEF-06**: el runtime está bien; lo pendiente es limpieza de BD, que corresponde a **DB-05**.
+- **DEF-06**: cerrado; las rutinas legacy se eliminaron en la BD en una ejecución aparte y el runtime ya filtra vencidos/inactivos.
 - **INV-01/02/09**: el dump ya tiene las vistas, pero no hay evidencia de paridad con VPS/local.
 - **VPS-3.2** figura como “verificar”, pero el dump no tiene `UNIQUE(usuario)`.
 - **DB-05** figura como “verificar”, pero las rutinas legacy siguen presentes en el dump.
 - **API-3.3** no está cerrado: los 401 siguen sin cifrar y hay listas crudas.
-- **OBS-11** sigue parcial: `guardarH` devuelve `$_POST`.
 
 ---
 
@@ -148,14 +154,14 @@
 - [ ] **DEF-P01**: cambiar el catch de `update_paciente()` a mensaje genérico + `error_log`.
 - [ ] **SEC-03**: revalidar `usuario.estado` y rol actual en cada petición JWT.
 - [ ] **INV-08**: añadir `id_insumo_e` a `setHashKeys` en `ControllerEntrada`.
-- [ ] **OBS-11**: dejar de devolver `$_POST` en `guardarH`.
-- [ ] **OBS-05** y **OBS-07**: mensajes funcionales distintos.
+- [x] **OBS-11**: dejar de devolver `$_POST` en `guardarH`.
+- [x] **OBS-05** y **OBS-07**: mensajes funcionales distintos.
 - [ ] **SEC-10**: guarda de rol en `listaNegraAjax`.
 - [ ] **SEC-06**: sacar/rotar claves de TestLink/Selenium.
 - [ ] **FACTURA-TEC**: corregir lectura duplicada del CSRF y especificar columnas del `INSERT`.
 - [ ] **API-4.3**: añadir `LIMIT`/paginación a citas y hospitalizaciones APK.
 - [ ] **DB-03**, **DB-05**, **VPS-3.2**: ajustes de dump/migración.
-- [ ] **OBS-01/02**: pruebas que faltan.
+- [x] **OBS-01/02**: pruebas añadidas (falta ejecución con BD).
 
 ### Ola 2 — Seguridad P0
 
@@ -180,9 +186,6 @@
 ### Ola 5 — Obviar / aceptar para esta entrega
 
 - [ ] **CM-05**: aceptar como legacy; corregirlo exige migración.
-- [ ] **DEF-05**: aceptar el rechazo de stock multi-lote.
-- [ ] **DEF-06**: cerrar cuando se ejecute DB-05.
-- [ ] **OBS-13**: conciliación manual.
 - [ ] **SEC-11**: CSP estricta/HSTS, si no hay tiempo.
 - [ ] **SEC-12**: refactor completo de `innerHTML`, si no hay tiempo.
 - [ ] **SEC-14**: proceso interno.
@@ -197,7 +200,7 @@
 | **Citas** | DEF-C02 (VPS), API-4.3 (si aplica). |
 | **Control médico** | CM-05 (decisión). |
 | **Inventario** | INV-08, INV-10. |
-| **Hospitalización / Facturación** | DEF-05, DEF-06, OBS-01, OBS-02, OBS-05, OBS-07, OBS-11, OBS-13. |
+| **Hospitalización / Facturación** | Cerrado en código: DEF-05, DEF-06, OBS-01, OBS-02, OBS-05, OBS-07, OBS-11. Falta prueba de integración con BD. |
 | **API móvil / login** | SEC-02, SEC-03, API-1.4/SEC-08, API-2.3, API-3.2, API-3.3. |
 | **BD / VPS** | VPS-BACKUP, VPS-3.2, VPS-3.3, VPS-4.1, VPS-4.3, DB-03, DB-05, DB-06, DB-SCHEMA, INV-01/02/09. |
 | **Seguridad / router / repo** | SEC-06, SEC-07, SEC-10, SEC-11, SEC-12, SEC-13, SEC-14, RUTAS-WARN, FACTURA-TEC. |
@@ -207,11 +210,10 @@
 ## 8. Decisiones que debemos tomar
 
 1. **CM-05**: ¿se acepta como deuda legacy o se corrige con migración de `patologiadepaciente`?
-2. **DEF-05**: ¿se queda el rechazo funcional actual o se implementa consumo multi-lote?
-3. **SEC-02 / SEC-03 / API-1.4**: ¿entran en esta entrega o se documentan como deuda P0?
-4. **API móvil**: ¿la revisión incluye los endpoints backend de la app o solo el sistema web?
-5. **VPS**: ¿se valida en esta revisión el backup, TLS, unique de usuario y alertas?
-6. **BD**: ¿se ejecutan DB-03, DB-05 y DB-06, o se dejan para una limpieza posterior?
+2. **SEC-02 / SEC-03 / API-1.4**: ¿entran en esta entrega o se documentan como deuda P0?
+3. **API móvil**: ¿la revisión incluye los endpoints backend de la app o solo el sistema web?
+4. **VPS**: ¿se valida en esta revisión el backup, TLS, unique de usuario y alertas?
+5. **BD**: ¿se ejecutan DB-03, DB-05 y DB-06, o se dejan para una limpieza posterior?
 
 ---
 

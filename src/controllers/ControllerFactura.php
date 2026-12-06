@@ -374,7 +374,23 @@ function mostrarPacienteConCita()
 			'id_doctor_c',
 		]);
 		$modeloFactura->setCedula((string)$_POST["cedula"]);
-		echo json_encode($sanetizar->sanitizeRecursive($modeloFactura->buscarPacientePorCita()));
+
+		$paciente = $modeloFactura->buscar();
+		if (!is_array($paciente)) {
+			error_log('Error al buscar el paciente: ' . (is_string($paciente) ? $paciente : 'resultado inesperado'));
+			facturaResponderError(500, 'No se pudo consultar el paciente.');
+		}
+		if (count($paciente) === 0) {
+			facturaResponderError(404, 'Paciente no encontrado.');
+		}
+
+		$citas = $modeloFactura->buscarPacientePorCita();
+		if (!is_array($citas)) {
+			error_log('Error al buscar citas del paciente: ' . (is_string($citas) ? $citas : 'resultado inesperado'));
+			facturaResponderError(500, 'No se pudieron consultar las citas del paciente.');
+		}
+
+		echo json_encode($sanetizar->sanitizeRecursive($citas));
 	} catch (\Throwable $e) {
 		facturaResponderError(409, $e instanceof InvalidArgumentException ? $e->getMessage() : 'No se pudo procesar la solicitud.');
 	}

@@ -402,7 +402,7 @@ function agregarH()
                 $modeloBitacora->setId_usuario($_POST['id_usuario_bitacora']);
                 $modeloBitacora->insertarBitacora();
 
-                echo json_encode(['ok' => true, 'message' => 'La operación se realizó con éxito', 'data' => $_POST]);
+                echo json_encode(['ok' => true, 'message' => 'La operación se realizó con éxito']);
             } else {
                 if (is_string($registro)) {
                     http_response_code(409);
@@ -606,6 +606,9 @@ function modificarH()
         $modeloBitacora->insertarBitacora();
 
         echo json_encode(['ok' => true, 'message' => 'La operación se realizó con éxito']);
+    } elseif (is_array($edicion) && $edicion[0] === "sin_cambios") {
+        echo json_encode(['ok' => true, 'message' => 'No se detectaron cambios.']);
+        exit;
     } else {
         if (is_string($edicion)) {
             http_response_code(409);

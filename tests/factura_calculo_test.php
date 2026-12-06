@@ -134,6 +134,14 @@ $serv = [['precio' => 50.0]];
 assertEqual(3650.00, calcularTotal($serv, [], 50.0), "cita \$50 (base + servicio)");
 assertEqual(1825.00, calcularTotal($serv, [], 0.0), "solo servicio \$50 (sin base)");
 
+echo "\n=== OBS-01: totales con precio 1 y 1.00 ===\n";
+$ins = [['precio' => 1.0, 'iva' => '0', 'cantidad' => 1]];
+assertEqual(36.50, calcularTotal([], $ins), "precio 1 sin IVA");
+$ins = [['precio' => 1.00, 'iva' => '0', 'cantidad' => 1]];
+assertEqual(36.50, calcularTotal([], $ins), "precio 1.00 sin IVA");
+$ins = [['precio' => 1.0, 'iva' => '1', 'cantidad' => 2]];
+assertEqual(84.68, calcularTotal([], $ins), "2 x precio 1 con IVA");
+
 echo "\n=== T2: servicio + insumos ===\n";
 // \$30 + \$20 de servicios + 2 x \$10 de insumos = \$70 -> \$2555
 $serv = [['precio' => 30.0], ['precio' => 20.0]];

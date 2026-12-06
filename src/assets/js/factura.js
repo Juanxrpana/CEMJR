@@ -82,7 +82,7 @@ const buscarPaciente = async (formularioPaciente) => {
     console.log(peticion);
     let resultado = await peticion.json();
     console.log(resultado);
-    if (resultado[0] != false) {
+    if (Array.isArray(resultado) && resultado.length > 0) {
       resultado.forEach((res) => {
         // calcula la edad
         const fechaNac = new Date(res.fn);
@@ -239,7 +239,24 @@ const buscarPacienteConCita = async (formularioPaciente) => {
   );
   let resultado = await peticion.json();
   console.log(resultado);
-  if (resultado.length > 0) {
+
+  if (peticion.status === 404) {
+    alertError(
+      "Paciente no encontrado",
+      resultado?.error || "No existe un paciente con esa cédula.",
+    );
+    return;
+  }
+
+  if (!peticion.ok) {
+    alertError(
+      "Error",
+      resultado?.error || "No se pudo consultar el paciente.",
+    );
+    return;
+  }
+
+  if (Array.isArray(resultado) && resultado.length > 0) {
     console.log("2");
 
     let id_cita = "";
@@ -250,6 +267,10 @@ const buscarPacienteConCita = async (formularioPaciente) => {
     window.location.href =
       "/Factura/facturaCita" + id_cita;
   } else {
+    alertError(
+      "Sin cita facturable",
+      "El paciente existe, pero no tiene una cita facturable. Puede continuar con la factura sin cita.",
+    );
     buscarPaciente(formularioPaciente);
   }
 };
@@ -961,7 +982,7 @@ const buscarCliente = async (formulario) => {
     console.log(peticion);
     let resultado = await peticion.json();
     console.log(resultado);
-    if (resultado[0] != false) {
+    if (Array.isArray(resultado) && resultado.length > 0) {
       resultado.forEach((res) => {
         // calcula la edad
         const fechaNac = new Date(res.fn);
