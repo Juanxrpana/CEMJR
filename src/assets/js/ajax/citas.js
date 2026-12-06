@@ -792,7 +792,7 @@ addEventListener("DOMContentLoaded", function () {
                                             </button>
                                         </div>
                                    
-                                        <div class="me-2">
+                                        <div class="me-2 ${urlActual.includes("Realizadas") ? "d-none" : ""}">
                                             <button class="btn btn-tabla btn-eliminar btn-dt-tabla" data-index=${
                                               row.id_cita
                                             } 

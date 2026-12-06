@@ -8,6 +8,8 @@ use DateTime;
 class ModeloCita extends ModelBase
 {
 	private $id_cita, $fecha, $hora, $estado, $id_doctor, $horaSalida, $id_servicioMedico, $id_paciente, $nacionalidad, $cedula;
+	// Usuario que creó la reserva temporal; solo él puede confirmarla.
+	private $id_usuario_reserva;
 	private $columnasPermitidas = ['paciente_cedula', 'paciente_nombre', 'telefono', 'doctor_nombre', 'categoria', 'fecha', 'hora', 'estado', 'c.id_cita'];
 
 	private $ordenesPermitidos = ['ASC', 'DESC'];
@@ -653,9 +655,14 @@ class ModeloCita extends ModelBase
 
 			// 1. SI HUBO CAMBIO DE OPINIÓN: Liberamos el cupo viejo poniéndolo en 'Expirado'
 			if ($this->getIdCita() !== null && $this->getIdCita()  > 0) {
-				$sqlLiberar = "UPDATE cita SET estado = 'Expirado' WHERE id_cita = :id AND estado = 'Reservado'";
+				// Solo el dueño de la reserva anterior puede liberarla.
+				$sqlLiberar = "UPDATE cita SET estado = 'Expirado'
+					WHERE id_cita = :id AND estado = 'Reservado' AND reservado_por = :id_usuario";
 				$this->setSQL($sqlLiberar);
-				$this->update_logic($this->getIdCita());
+				$this->update(
+					['id_usuario' => $this->id_usuario_reserva],
+					$this->getIdCita()
+				);
 			}
 
 			// 2. VALIDACIÓN OPTIMISTA CONCURRENTE
@@ -684,17 +691,18 @@ class ModeloCita extends ModelBase
 
 			// 3. REGISTRO DE LA NUEVA RESERVA
 			$dataInsert = [
-				'fecha'             => $this->getFecha(),
-				'hora'              => $this->getHora(),
-				'estado'            => 'Reservado',
-				'id_servicio'       => $id,
-				'id_paciente'       => $this->getIdPaciente(),
-				'hora_salida'       => $this->calcularHoraSalidaSegura(),
-				'doctor'            => $this->getIdDoctor()
+				'fecha'          => $this->getFecha(),
+				'hora'           => $this->getHora(),
+				'estado'         => 'Reservado',
+				'id_servicio'    => $id,
+				'id_paciente'    => $this->getIdPaciente(),
+				'hora_salida'    => $this->calcularHoraSalidaSegura(),
+				'doctor'         => $this->getIdDoctor(),
+				'reservado_por'  => $this->id_usuario_reserva,
 			];
 
-			$sqlInsert = "INSERT INTO cita (fecha, hora, estado, serviciomedico_id_servicioMedico, paciente_id_paciente, hora_salida, doctor)
-                      VALUES (:fecha, :hora, :estado, :id_servicio, :id_paciente, :hora_salida, :doctor)";
+			$sqlInsert = "INSERT INTO cita (fecha, hora, estado, serviciomedico_id_servicioMedico, paciente_id_paciente, hora_salida, doctor, reservado_por)
+                      VALUES (:fecha, :hora, :estado, :id_servicio, :id_paciente, :hora_salida, :doctor, :reservado_por)";
 
 			$this->setSQL($sqlInsert);
 			$idCitaGenerada = $this->create($dataInsert);
@@ -739,15 +747,19 @@ class ModeloCita extends ModelBase
 						   AND fecha = :fecha 
 						   AND hora = :hora 
 						   AND estado = 'Reservado'
-						   AND creado_en >= NOW() - INTERVAL 5 MINUTE";
+						   AND creado_en >= NOW() - INTERVAL 5 MINUTE
+						   AND reservado_por = :id_usuario
+						   AND paciente_id_paciente = :id_paciente_reserva";
 
 			$dataUpdate = [
-				'id_paciente' => $this->getIdPaciente(),
-				'id_servicio' => $idService,
-				'fecha'       => $this->getFecha(),
-				'hora'        => $this->getHora(),
-				'estado'      => $this->getEstado(), // Pasará a 'Pendiente'
-				'hora_salida' => $this->calcularHoraSalidaSegura()
+				'id_paciente'         => $this->getIdPaciente(),
+				'id_servicio'         => $idService,
+				'fecha'               => $this->getFecha(),
+				'hora'                => $this->getHora(),
+				'estado'              => $this->getEstado(), // Pasará a 'Pendiente'
+				'hora_salida'         => $this->calcularHoraSalidaSegura(),
+				'id_usuario'          => $this->id_usuario_reserva,
+				'id_paciente_reserva' => $this->getIdPaciente(),
 			];
 
 			$this->setSQL($sqlConfirmar);
@@ -759,7 +771,7 @@ class ModeloCita extends ModelBase
 			$filasAfectadas = $filas->fetchColumn();
 
 			if ($filasAfectadas == 0) {
-				throw new \Exception("Su tiempo límite de reserva (5 minutos) ha expirado en el servidor. Seleccione el horario nuevamente.");
+				throw new \Exception("La reserva expiró (5 minutos), pertenece a otro usuario o cambió el paciente. Vuelva a apartar el horario.");
 			}
 
 			$this->commit();
@@ -773,19 +785,51 @@ class ModeloCita extends ModelBase
 	private function eliminarCitaPrivada($estado = 'DES')
 	{
 		try {
-			$data = ['id_cita' => $this->getIdCita()];
+			$id = (int)$this->getIdCita();
 
-			$sql = "SELECT id_cita FROM cita WHERE id_cita = :id_cita";
+			$sql = "SELECT estado FROM cita WHERE id_cita = :id_cita";
 			$this->setSQL($sql);
 			// search(..., false) devuelve false cuando no hay filas (no un
-			// arreglo vacío), por eso la comparación con [] nunca se cumplía
-			if (empty($this->search($data, false))) {
+			// arreglo vacío), por eso la comparación con [] nunca se cumplía.
+			$cita = $this->search(['id_cita' => $id], false);
+			if (empty($cita)) {
 				throw new \Exception("El id de la cita no existe.");
 			}
 
-			$sql = "UPDATE cita SET estado =:estado WHERE id_cita = :id";
-			$this->setSQL($sql);
-			$this->update(['estado'=>$estado],$data['id_cita']);
+			$estadoActual = (string)($cita['estado'] ?? '');
+
+			if ($estado === 'ACT') {
+				// Restablecer: solo una cita cancelada/eliminada.
+				if ($estadoActual === 'Pendiente') {
+					throw new \DomainException("La cita ya está activa.");
+				}
+				if ($estadoActual !== 'DES') {
+					throw new \DomainException("Solo se pueden restablecer citas canceladas.");
+				}
+
+				$this->setSQL("UPDATE cita SET estado = 'Pendiente' WHERE id_cita = :id AND estado = 'DES'");
+			} else {
+				// Eliminar: solo citas Pendientes. Una cita realizada ya se
+				// cobró y no debe desaparecer del historial.
+				if ($estadoActual === 'Realizadas') {
+					throw new \DomainException("No se puede eliminar una cita ya realizada.");
+				}
+				if ($estadoActual === 'DES') {
+					throw new \DomainException("La cita ya fue eliminada.");
+				}
+				if ($estadoActual !== 'Pendiente') {
+					throw new \DomainException("Solo se pueden eliminar citas Pendientes.");
+				}
+
+				$this->setSQL("UPDATE cita SET estado = 'DES' WHERE id_cita = :id AND estado = 'Pendiente'");
+			}
+
+			// rowCount evita que un segundo clic (o dos peticiones simultáneas)
+			// devuelva "éxito" cuando la cita ya no estaba en el estado esperado.
+			$afectadas = $this->updateAffectedRows([], $id);
+			if ($afectadas !== 1) {
+				throw new \DomainException("La cita cambió de estado. Recargue la lista e intente de nuevo.");
+			}
 
 			return ["exito"];
 		} catch (\Exception $e) {
@@ -887,6 +931,7 @@ class ModeloCita extends ModelBase
 	public function reservarCita($idUsuario = null)
 	{
 		$this->validarSesion($idUsuario);
+		$this->id_usuario_reserva = (int)$idUsuario;
 		$this->validarCamposObligatorios([
 			$this->id_paciente,
 			$this->id_servicioMedico,
@@ -902,6 +947,7 @@ class ModeloCita extends ModelBase
 	public function guardarCita($idUsuario = null)
 	{
 		$this->validarSesion($idUsuario);
+		$this->id_usuario_reserva = (int)$idUsuario;
 		$this->validarCamposObligatorios([
 			$this->id_paciente,
 			$this->id_servicioMedico,

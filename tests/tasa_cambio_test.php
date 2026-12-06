@@ -123,6 +123,42 @@ check(
     strpos($controller, "number_format(\$datos[0], 2, '.', '.')") === false,
     'el formato antiguo con separador de miles ya no está'
 );
+check(
+    preg_match('/function valorDolar[\s\S]*?puedeAjustarTasa/', $controller) === 1,
+    'solo Administrador/Superadmin puede ajustar la tasa'
+);
+check(
+    strpos($controller, 'tasaOficialGuardar') !== false,
+    'la tasa manual se persiste en la tabla oficial'
+);
+
+// ── La facturación usa la tasa oficial persistida ────────────────────
+echo "\n=== ModeloFactura usa la tasa oficial ===\n";
+$modelo = file_get_contents($raiz . 'src/modelos/ModeloFactura.php');
+check(
+    strpos($modelo, 'tasaOficialDelDia()') !== false,
+    'ModeloFactura resuelve la tasa oficial en el servidor'
+);
+check(
+    preg_match('/tasaOficialDelDia\(\)[\s\S]*?\$tasa = \$tasaServidor;/', $modelo) === 1,
+    'la factura se calcula y guarda con la tasa oficial'
+);
+check(
+    strpos($modelo, 'No hay una tasa de cambio oficial disponible') !== false,
+    'sin tasa oficial la factura se rechaza en vez de usar la del navegador'
+);
+
+// ── Sin BD, la resolución no depende de la sesión en producción ──────
+echo "\n=== Fuente única de verdad ===\n";
+$config = file_get_contents($raiz . 'src/config/tasaCambio.php');
+check(
+    strpos($config, 'function tasaOficialDelDia') !== false,
+    'existe tasaOficialDelDia() como fuente de verdad'
+);
+check(
+    strpos($config, 'tasa_cambio') !== false,
+    'la tasa oficial se lee de la tabla tasa_cambio'
+);
 
 echo "\n=== Contrato con la API real (online) ===\n";
 // Comprueba que la API devuelve el campo que lee el JS (cuerpo.promedio) y que
@@ -193,8 +229,11 @@ foreach ($jsDir as $ruta => $contenido) {
     }
 }
 check(
-    $entradas !== null && strpos($entradas, 'localStorage.getItem("valorDelDolar")') !== false,
-    'entradas.js lee la misma clave (valorDelDolar)'
+    $entradas !== null && (
+        strpos($entradas, 'localStorage.getItem("valorDelDolar")') !== false
+        || strpos($entradas, 'tasaGuardada') !== false
+    ),
+    'entradas.js usa la clave compartida (directa o vía tasaGuardada())'
 );
 check(
     isset($jsDir['f.js']) && strpos($jsDir['f.js'], 'tasaGuardada()') !== false,

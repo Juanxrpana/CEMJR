@@ -28,6 +28,22 @@ addEventListener("DOMContentLoaded", function () {
         })[caracter],
     );
 
+  const csrfToken =
+    document
+      .querySelector('meta[name="csrf-token"]')
+      ?.getAttribute("content") || "";
+
+  // Fuerza la descarga normal del navegador (carpeta de Descargas del PC).
+  const descargarArchivo = (href, nombre = "") => {
+    const enlace = document.createElement("a");
+    enlace.href = href;
+    enlace.download = nombre;
+    enlace.rel = "noopener";
+    document.body.appendChild(enlace);
+    enlace.click();
+    enlace.remove();
+  };
+
   // buscar en la tabla
   document.getElementById("buscarBD").addEventListener("input", function () {
     const textMayuscl = this.value.toUpperCase();
@@ -74,10 +90,15 @@ addEventListener("DOMContentLoaded", function () {
           .replace("inc_", "")
           .replace("bd-", "Copia del ");
 
+        const descarga =
+          `${url}/descargarRespaldo/${encodeURIComponent(nombre)}` +
+          `?token=${encodeURIComponent(csrfToken)}`;
+
         html += `   <tr>
                                 <td><strong>${escapeHtml(nombreAmigable)}</strong></td>
-                                <td>
+                                <td class="d-flex gap-2 flex-wrap">
                                     <button data-base-datos="${escapeHtml(nombre)}" class="restaurarBDatos seleccionar rounded-5 p-2 btn btn-modals btnrestablecer" type="button">Seleccionar</button>
+                                    <a href="${escapeHtml(descarga)}" download="${escapeHtml(nombre)}" class="seleccionar rounded-5 p-2 btn btn-outline-secondary">Descargar</a>
                                 </td>
                             </tr>`;
       });
@@ -182,6 +203,11 @@ addEventListener("DOMContentLoaded", function () {
 
       if (resp && resp.ok) {
         alertSuccess(resp.message || "La copia de seguridad se creó con éxito.");
+
+        // La copia se genera en el VPS y se descarga al PC en el mismo paso.
+        if (resp.descarga) {
+          descargarArchivo(resp.descarga, resp.archivo || "");
+        }
       } else {
         throw new Error(
           resp?.error || "No se pudo crear la copia de seguridad.",

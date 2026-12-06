@@ -6,6 +6,7 @@ use App\modelos\ModeloBitacora;
 use App\modelos\ModeloUsuarios;
 use App\modelos\ModeloDoctores;
 use App\modelos\ModeloPermisos;
+use App\modelos\ModeloRoles;
 use App\modelos\ModeloSanetizarJSON;
 use App\config\Cifrado;
 
@@ -104,9 +105,34 @@ function inicio($parametro)
     require_once './src/vistas/dashboard.php';
 }
 
-//valida y guarda en sesión la tasa de cambio recibida del navegador.
+/**
+ * Permite a un supervisor fijar manualmente la tasa oficial del día.
+ *
+ * El navegador ya no puede imponer la tasa que se usa para cobrar: solo un
+ * Administrador/Superadmin puede ajustarla, el valor se persiste en
+ * `tasa_cambio` y queda registrado en la bitácora.
+ */
 function valorDolar($datos)
 {
+    header('Content-Type: application/json; charset=utf-8');
+
+    if (empty($_SESSION['id_usuario'])) {
+        http_response_code(401);
+        echo json_encode(['ok' => false, 'error' => 'La sesión expiró. Inicie sesión nuevamente.']);
+        exit;
+    }
+
+    $modeloRoles = new ModeloRoles();
+    if (!$modeloRoles->puedeAjustarTasa((int)($_SESSION['id_rol'] ?? 0))) {
+        http_response_code(403);
+        echo json_encode([
+            'ok'    => false,
+            'error' => 'Solo un Administrador o Superadmin puede ajustar la tasa de cambio.',
+            'tasa'  => tasaOficialDelDia(),
+        ]);
+        exit;
+    }
+
     $tasa = is_array($datos) ? ($datos[0] ?? null) : null;
 
     if (!is_numeric($tasa)) {
@@ -127,12 +153,30 @@ function valorDolar($datos)
 
     // Redondeo a 2 decimales SIN separador de miles.
     $tasa = round($tasa, 2);
+    $hoy = date('Y-m-d');
 
+    $pdo = tasaConexionBd();
+    if ($pdo === null || !tasaOficialGuardar($pdo, $hoy, $tasa, 'MANUAL', (int)$_SESSION['id_usuario'])) {
+        http_response_code(500);
+        echo json_encode(['ok' => false, 'error' => 'No se pudo guardar la tasa oficial del día.']);
+        exit;
+    }
+
+    // Caché informativa de la sesión. Los cálculos del servidor leen la BD.
     $_SESSION["dolar"] = $tasa;
-    $_SESSION["dolar_fecha"] = date('Y-m-d');
+    $_SESSION["dolar_fecha"] = $hoy;
 
-    header('Content-Type: application/json');
-    echo json_encode(['ok' => true, 'tasa' => $tasa]);
+    try {
+        $bitacora = new ModeloBitacora();
+        $bitacora->setId_usuario((int)$_SESSION['id_usuario']);
+        $bitacora->setActividad('Ajustó la tasa oficial del día a ' . number_format($tasa, 2, '.', '') . ' Bs/USD');
+        $bitacora->setTabla('tasa_cambio');
+        $bitacora->insertarBitacora();
+    } catch (\Throwable $e) {
+        error_log('Tasa de cambio: no se pudo registrar en bitácora (' . $e->getMessage() . ')');
+    }
+
+    echo json_encode(['ok' => true, 'tasa' => $tasa, 'origen' => 'MANUAL']);
 }
 
 

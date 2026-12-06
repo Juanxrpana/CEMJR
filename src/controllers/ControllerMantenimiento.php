@@ -41,6 +41,81 @@ function bajarBdsNube($parametro)
 	echo json_encode($resultado);
 }
 
+/**
+ * Descarga un respaldo ZIP desde el VPS al navegador del usuario.
+ *
+ * Se exige la misma verificación de contraseña que para generar/restaurar y
+ * el token CSRF viaja en la URL porque es una descarga GET.
+ */
+function descargarRespaldo($parametro)
+{
+	if (session_status() !== PHP_SESSION_ACTIVE) {
+		session_start();
+	}
+
+	if (empty($_SESSION['validarPBD'])) {
+		http_response_code(403);
+		echo json_encode(['ok' => false, 'error' => 'Verifique su contraseña antes de descargar un respaldo.']);
+		exit;
+	}
+
+	$token = $_GET['token'] ?? '';
+	if (
+		empty($_SESSION['csrf_token'])
+		|| empty($token)
+		|| !hash_equals($_SESSION['csrf_token'], $token)
+	) {
+		http_response_code(403);
+		echo json_encode(['ok' => false, 'error' => 'Token CSRF inválido. Recargue la página.']);
+		exit;
+	}
+
+	$archivo = basename((string)($parametro[0] ?? ''));
+	if (!preg_match('/^[A-Za-z0-9._-]+\.zip$/', $archivo)) {
+		http_response_code(404);
+		echo json_encode(['ok' => false, 'error' => 'Nombre de respaldo inválido.']);
+		exit;
+	}
+
+	$base = realpath(BACKUP_DIR_COS);
+	$ruta = realpath(rtrim(BACKUP_DIR_COS, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . $archivo);
+
+	if (
+		$base === false
+		|| $ruta === false
+		|| strpos($ruta, rtrim($base, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR) !== 0
+		|| !is_file($ruta)
+	) {
+		http_response_code(404);
+		echo json_encode(['ok' => false, 'error' => 'El respaldo solicitado no existe.']);
+		exit;
+	}
+
+	try {
+		$modeloBitacora = new ModeloBitacora();
+		$modeloBitacora->setId_usuario((int)($_SESSION['id_usuario'] ?? 0));
+		$modeloBitacora->setTabla('mantenimiento');
+		$modeloBitacora->setActividad('Descargó el respaldo ' . $archivo);
+		$modeloBitacora->insertarBitacora();
+	} catch (\Throwable $e) {
+		error_log('Mantenimiento: no se pudo registrar la descarga en bitácora (' . $e->getMessage() . ')');
+	}
+
+	while (ob_get_level() > 0) {
+		ob_end_clean();
+	}
+
+	header('Content-Type: application/zip');
+	header('Content-Disposition: attachment; filename="' . basename($ruta) . '"');
+	header('Content-Length: ' . filesize($ruta));
+	header('X-Content-Type-Options: nosniff');
+	header('Cache-Control: no-store');
+	header('Pragma: no-cache');
+
+	readfile($ruta);
+	exit;
+}
+
 function consultarBd($parametro)
 {
 	// verifica si la sesión esta activa.
@@ -104,7 +179,25 @@ function generarRespaldo($parametro)
 				$respuesta .= " " . $aviso;
 			}
 
-			echo json_encode(['ok' => true, 'message' => $respuesta]);
+			// Se devuelve el ZIP recién creado para que el navegador lo
+			// descargue de inmediato al PC (no queda solo en el VPS).
+			$archivosZip = glob($backupRuta . 'full_*.zip') ?: [];
+			if (empty($archivosZip)) {
+				$archivosZip = glob($backupRuta . '*.zip') ?: [];
+			}
+			usort($archivosZip, static fn($a, $b) => filemtime($b) <=> filemtime($a));
+			$archivoReciente = !empty($archivosZip) ? basename($archivosZip[0]) : null;
+			$descarga = $archivoReciente !== null
+				? '/Mantenimiento/descargarRespaldo/' . rawurlencode($archivoReciente)
+					. '?token=' . rawurlencode((string)($_SESSION['csrf_token'] ?? ''))
+				: null;
+
+			echo json_encode([
+				'ok'       => true,
+				'message'  => $respuesta,
+				'archivo'  => $archivoReciente,
+				'descarga' => $descarga,
+			]);
 		} else {
 			throw new Exception($mensaje);
 		}

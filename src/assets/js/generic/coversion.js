@@ -80,18 +80,24 @@ const persistirTasa = (tasa, fecha) => {
 /** true si la tasa guardada es de hoy. */
 export const tasaEsDeHoy = () => fechaTasaGuardada() === hoyISO();
 
-/** Permite al usuario fijar la tasa a mano (si la API no responde o no coincide con el mercado). */
-export const guardarTasaManual = (valor) => {
+/**
+ * Permite a un supervisor fijar la tasa oficial del día.
+ * Primero se persiste en el servidor; si el usuario no está autorizado (403)
+ * no se cambia nada en pantalla ni en localStorage.
+ */
+export const guardarTasaManual = async (valor) => {
   const tasa = redondearTasa(parseFloat(valor));
   if (!Number.isFinite(tasa) || tasa <= 0) {
     throw new Error("La tasa debe ser un número mayor que cero.");
   }
+
+  await enviarValorDolar(tasa);
+
   const guardada = persistirTasa(tasa, hoyISO());
   tipoCambio = tasa;
-  enviarValorDolar(tasa);
   if (!guardada) {
     throw new Error(
-      "La tasa se aplicó pero no pudo guardarse: el navegador está bloqueando el almacenamiento local.",
+      "La tasa se guardó en el servidor, pero el navegador bloquea el almacenamiento local.",
     );
   }
   return tasa;
@@ -164,9 +170,10 @@ export const valorDolar = async ({ forzar = false } = {}) => {
       }
 
       // 4) Solo ahora se pisa localStorage.
+      // La tasa oficial la resuelve y persiste el servidor; el navegador ya no
+      // la envía al cargar la página para no poder imponerla.
       const guardada = persistirTasa(tasa, hoyISO());
       tipoCambio = tasa;
-      enviarValorDolar(tasa);
 
       return {
         tasa,
@@ -196,10 +203,17 @@ export const valorDolar = async ({ forzar = false } = {}) => {
   return promesaEnVuelo;
 };
 
-const enviarValorDolar = (tipo) => {
-  fetch("/Inicio/valorDolar/" + tipo)
-    .then((r) => r.text())
-    .catch((e) => console.warn("No se pudo guardar la tasa en la sesión:", e.message));
+const enviarValorDolar = async (tipo) => {
+  const respuesta = await fetch("/Inicio/valorDolar/" + tipo);
+  const datos = await respuesta.json().catch(() => null);
+
+  if (!respuesta.ok || !datos || datos.ok !== true) {
+    throw new Error(
+      datos?.error || `El servidor rechazó la tasa (HTTP ${respuesta.status}).`,
+    );
+  }
+
+  return datos;
 };
 
 const formulariosInicializados = new WeakSet();

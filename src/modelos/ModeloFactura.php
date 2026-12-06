@@ -579,22 +579,31 @@ class ModeloFactura extends ModelBase
 		// La del navegador solo se acepta como referencia si no se aleja más de
 		// un 10 %; aun así no se usa para cobrar. Antes se aceptaba y se usaba
 		// la tasa del cliente, lo que permitía reducir el total hasta un 10 %.
-		$tasaServidor = tasaCambioActual();
+		$tasaServidor = tasaOficialDelDia();
 		$tasaCliente  = (float)($this->tipoCambio ?? 0);
+
+		// Sin tasa oficial persistida no se factura: usar la del navegador
+		// permitía fijar el total desde el cliente.
+		if (!is_numeric($tasaServidor) || $tasaServidor <= 0) {
+			throw new \DomainException(
+				"No hay una tasa de cambio oficial disponible. Intente nuevamente en unos minutos."
+			);
+		}
 
 		if ($tasaCliente <= 0 || !is_numeric($this->tipoCambio)) {
 			throw new \DomainException("No se recibió la tasa de cambio de la factura.");
 		}
 
 		$desvio = abs($tasaCliente - $tasaServidor) / max($tasaServidor, 0.0001);
-		if ($tasaServidor > 0 && $desvio > 0.10) {
+		if ($desvio > 0.10) {
 			throw new \DomainException(
-				"La tasa de cambio enviada ($tasaCliente) no coincide con la del día ($tasaServidor)."
+				"La tasa de cambio enviada ($tasaCliente) no coincide con la oficial del día ($tasaServidor)."
 			);
 		}
 
-		// Con la que se calculan todos los importes de esta factura.
-		$tasa = $tasaServidor > 0 ? $tasaServidor : $tasaCliente;
+		// La tasa oficial del servidor es la única con la que se calculan los
+		// importes y la que queda persistida en la factura.
+		$tasa = $tasaServidor;
 
 		
 		$this->setSQL("SELECT * FROM cliente WHERE id_cliente = :id_cliente");

@@ -360,6 +360,15 @@ class ModeloRoles extends ModelBase
     }
 
     /**
+     * Indica si el rol puede fijar manualmente la tasa oficial de cambio.
+     * La misma lista que administra la lista negra: Administrador/Superadmin.
+     */
+    public function puedeAjustarTasa($idRol = null): bool
+    {
+        return $this->puedeGestionarBlacklist($idRol);
+    }
+
+    /**
      * Cantidad de usuarios (de cualquier estado) que tienen asignado el rol.
      * Se usa para impedir que un rol con usuarios quede huérfano al eliminarlo.
      */

@@ -1,0 +1,236 @@
+# Correcciones de auditoría aplicadas
+
+**Proyecto:** CEMJR — Centro de Especialidades Médicas Jehová Rafa  
+**Fecha:** 2026-12-06  
+**Rama:** `trayect-4`
+
+Este documento registra las correcciones de auditoría que ya quedaron implementadas, con los archivos tocados, la migración necesaria y la evidencia de prueba.
+
+---
+
+## SEC-01 — Tasa de cambio impuesta desde el navegador
+
+**Estado:** Cerrado.
+
+### Problema
+
+Cualquier usuario autenticado podía llamar a `/Inicio/valorDolar/<tasa>` y el servidor guardaba esa tasa en sesión como si fuera la oficial del día. Además el navegador la enviaba automáticamente al cargar las páginas. `ModeloFactura` usaba ese valor para calcular y persistir el total.
+
+### Corrección
+
+- Nueva tabla `tasa_cambio` como fuente de verdad: `fecha`, `tasa`, `origen` (`API`/`MANUAL`), `id_usuario`, marcas de tiempo.
+- `tasaOficialDelDia()` resuelve la tasa siempre en el servidor:
+  1. fila de hoy en `tasa_cambio`;
+  2. si no existe, API oficial y se persiste;
+  3. si la API falla, última tasa oficial guardada.
+- `ModeloFactura` usa únicamente `tasaOficialDelDia()`. Si no hay tasa oficial, rechaza la factura en vez de usar la del navegador.
+- `/Inicio/valorDolar` exige Administrador/Superadmin, guarda con origen `MANUAL` y registra el ajuste en bitácora.
+- El navegador ya no envía la tasa al cargar la página. El botón “cambiar” solo se muestra a Administrador/Superadmin.
+- La tasa aplicada en la factura es la oficial; no queda una segunda tasa silenciosa.
+
+### Archivos
+
+```text
+database/migraciones/009_tasa_cambio_oficial.sql
+database/bd.sql
+database/migraciones/README.md
+src/config/tasaCambio.php
+src/controllers/ControllerInicio.php
+src/modelos/ModeloFactura.php
+src/modelos/ModeloRoles.php
+src/vistas/vistaFactura/factura.php
+src/assets/js/f.js
+src/assets/js/generic/coversion.js
+tests/TestHelpers.php
+tests/FacturaInsertarTest.php
+tests/FacturaAnularTest.php
+tests/tasa_cambio_test.php
+tests/tasa_oficial_seguridad_test.php
+```
+
+### Migración
+
+```bash
+mysql -u root -p bd < database/migraciones/009_tasa_cambio_oficial.sql
+```
+
+Es idempotente.
+
+### Evidencia
+
+```text
+tests/tasa_cambio_test.php               55/55
+tests/tasa_oficial_seguridad_test.php     8/8
+FacturaInsertarTest + FacturaAnularTest   3/3
+conversion_factura_test.php              15/15
+factura_calculo_test.php                 16/16
+factura_validacion_test.php              37/37
+```
+
+Se agregó una prueba que intenta facturar con tasa `1.00` cuando la oficial es `40.00` y verifica que la factura se rechaza.
+
+---
+
+## SEC-05 — Sesión web no se invalidaba
+
+**Estado:** Cerrado.
+
+### Problema
+
+- Si el token de la sesión no coincidía con el de la base de datos, el router hacía `header("location: /")` pero **no detenía la ejecución**: el controlador podía ejecutarse igual.
+- La comparación era con `!=`, no con `hash_equals`.
+- No se filtraba `usuario.estado = 'ACT'`.
+- Enviar un usuario a la lista negra o desactivarlo no invalidaba su sesión web.
+
+### Corrección
+
+- `Rutas::gestionarRutas()` ahora:
+  - carga `datosSesionWeb()` en cada petición;
+  - exige `usuario.estado = 'ACT'`;
+  - compara tokens con `hash_equals`;
+  - si algo falla, llama a `invalidarSesionWeb()`, que destruye la sesión, borra la cookie y termina con `exit`;
+  - refresca `id_rol` y `rol` desde la base en cada petición, para que un cambio de rol aplique de inmediato.
+- `ModeloUsuarios::datosSesionWeb()` devuelve solo usuarios `ACT` y su token actual.
+- Al bloquear, desactivar o reactivar un usuario se limpia `token_session`, por lo que la sesión abierta deja de servir en la siguiente petición.
+- También se limpia el token al desactivar/reactivar doctores.
+
+### Archivos
+
+```text
+src/config/Rutas.php
+src/modelos/ModeloUsuarios.php
+src/modelos/ModeloDoctores.php
+tests/sesion_web_seguridad_test.php
+```
+
+### Evidencia
+
+```text
+tests/sesion_web_seguridad_test.php   11/11
+```
+
+La prueba verifica:
+
+- un usuario activo devuelve datos de sesión;
+- un usuario `BLOQUED` o `DES` no tiene sesión válida;
+- enviar a lista negra deja `estado = BLOQUED` y `token_session = NULL`;
+- el router usa `hash_equals`, valida el estado y termina con `exit` tras el redirect.
+
+---
+
+## Citas P0 — DEF-C01, DEF-C04 y DEF-C02
+
+**Estado:** Cerrado en local; falta aplicar migraciones y repetir la prueba en VPS.
+
+### DEF-C01 — Borrado de citas
+
+- `eliminarCitaPrivada()` ahora lee el estado real antes de actuar.
+- Solo se eliminan citas `Pendiente`; una `Realizadas` devuelve error funcional y no cambia.
+- El segundo borrado devuelve “La cita ya fue eliminada”.
+- Restablecer una cita cancelada la deja en `Pendiente` y no permite hacerlo dos veces.
+- El botón de eliminar se oculta en la vista de Realizadas.
+
+### DEF-C04 — Dueño de la reserva
+
+- Migración `010_cita_reserva_propietario.sql`: agrega `cita.reservado_por`.
+- `reservar()` guarda el usuario que creó la reserva y solo ese usuario puede liberarla.
+- `insertarCita()` exige `reservado_por = usuario actual` y el mismo paciente.
+- Otro usuario recibe 409 aunque conozca doctor, fecha y hora.
+
+### DEF-C02 — Franja única
+
+- Migración `011_cita_slot_unico.sql`: agrega `slot_activo` (generada) y el índice único `uq_cita_slot_activo`.
+- Los duplicados históricos se respaldan en `cita_dup_backup` y se dejan como `Expirado`.
+- El error 1062 se traduce a “Ese horario acaba de ser ocupado. Elija otro.”
+- Una franja liberada (`DES` o `Expirado`) se puede volver a ocupar.
+
+### Evidencia
+
+```text
+tests/citas_p0_test.php   18/18
+```
+
+### Migraciones
+
+```bash
+mysql -u root -p bd < database/migraciones/010_cita_reserva_propietario.sql
+mysql -u root -p bd < database/migraciones/011_cita_slot_unico.sql
+```
+
+Ambas son idempotentes. En el VPS, revisar el resultado de `011`: si había duplicados, quedan documentados en `cita_dup_backup`.
+
+---
+
+## VPS-BACKUP — Copia externa y descarga al PC
+
+**Estado:** implementado en código; pendiente de verificación en el VPS.
+
+### Qué se agregó
+
+- `ModeloMantenimiento::generateBackup()` sube el ZIP a rclone después de crearlo y verifica que el tamaño remoto coincida.
+- La copia externa se activa con `RCLONE_REMOTE` y `RCLONE_BACKUP_PATH` en `.env`.
+- `database/cron_backup_verify.php` compara los ZIP locales con la copia externa y sale con código 1 si falta algo o difiere.
+- La descarga desde el VPS al PC ahora existe en el módulo de mantenimiento:
+  - al generar una copia, el navegador descarga el ZIP automáticamente;
+  - la tabla de respaldos incluye un botón **Descargar**;
+  - la descarga exige la verificación de contraseña y el token CSRF.
+- `scripts/backups/windows/descargar_backup_vps.ps1` permite bajar el último ZIP por SCP directamente a `Descargas` (o al Escritorio con `-Destino`).
+
+### Variables nuevas en `.env` del VPS
+
+```env
+RCLONE_REMOTE=almacen
+RCLONE_BACKUP_PATH=/bases
+```
+
+Si el remoto ya incluye ruta, por ejemplo `RCLONE_REMOTE=almacen:/bases`, no hace falta `RCLONE_BACKUP_PATH`.
+
+### Comandos de verificación
+
+En el VPS:
+
+```bash
+cd /www/wwwroot/Sistema-del--CEM--JEHOVA-RAFA
+set -a; . ./.env; set +a
+rclone listremotes
+rclone lsf "${RCLONE_REMOTE}:${RCLONE_BACKUP_PATH}" --files-only | tail -n 20
+php database/cron_backup_verify.php
+```
+
+En el PC:
+
+```powershell
+cd C:\xampp2\htdocs\repo\CEMJR
+.\scripts\backups\windows\descargar_backup_vps.ps1 `
+  -VpsHost cemjr.duckdns.org -User root `
+  -RemoteDir /www/wwwroot/Sistema-del--CEM--JEHOVA-RAFA/database/respaldos
+```
+
+### Evidencia pendiente
+
+- Salida de `rclone lsf` con el ZIP en la nube.
+- Salida `OK` de `cron_backup_verify.php`.
+- ZIP descargado en el PC y validado con `Get-FileHash`.
+
+---
+
+## Notas de despliegue
+
+1. Aplicar la migración `009_tasa_cambio_oficial.sql` en el VPS.
+2. Hacer `git pull`.
+3. Recargar con `Ctrl + F5` para evitar JS/CSS viejos.
+4. Verificar en el log que no aparezca `Sesión web invalidada` de forma masiva al desplegar. Si aparece, revisar que `token_session` de los usuarios activos no esté vacío.
+
+## VPS-1.4 — Permisos de `cemjr_app`
+
+**Estado:** riesgo aceptado.
+
+El 2026-12-06 se decidió mantener un solo usuario de base de datos. `cemjr_app` conserva `CREATE`, `DROP`, `ALTER`, `EVENT` y `TRIGGER` porque el módulo de respaldo/restauración usa esas credenciales. `root` queda reservado para restauración manual. No se separa `cemjr_backup`.
+
+Consecuencia: el hallazgo no se cierra técnicamente; queda documentado como riesgo aceptado por el responsable.
+
+---
+
+## Fallos preexistentes no relacionados
+
+`tests/factura_integracion_test.php` tiene 3 fallos que ya existían antes de estas correcciones (pagos/cliente/botón Siguiente). Se comprobó con `git stash` y no tienen relación con SEC-01 ni SEC-05.

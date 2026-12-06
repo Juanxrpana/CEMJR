@@ -121,7 +121,7 @@ addEventListener("DOMContentLoaded", async function () {
     if (cache > 0) aplicarTasa(cache);
 
     // 2) Botón para fijarla a mano (siempre disponible).
-    byId("btnGuardarTasa")?.addEventListener("click", () => {
+    byId("btnGuardarTasa")?.addEventListener("click", async () => {
       const entered = prompt(
         "Ingrese la tasa de cambio (BS por dólar):",
         String(TIPO_CAMBIO || cache),
@@ -129,7 +129,7 @@ addEventListener("DOMContentLoaded", async function () {
       if (entered === null) return;
 
       try {
-        aplicarTasa(guardarTasaManual(entered));
+        aplicarTasa(await guardarTasaManual(entered));
         alertSuccess("Tasa de cambio actualizada.");
       } catch (error) {
         alertError("Error", error.message);

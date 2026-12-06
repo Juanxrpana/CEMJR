@@ -30,6 +30,34 @@ class ModeloUsuarios extends ModelBase
         return $query->fetch();
     }
 
+    /**
+     * Datos mínimos para validar la sesión web en cada petición.
+     * Solo devuelve usuarios ACT; el token permite comparar la sesión actual
+     * con la registrada en la base de datos.
+     */
+    public function datosSesionWeb(): ?array
+    {
+        try {
+            $sql = 'SELECT u.id_usuario, u.id_rol, u.estado, u.token_session as token,
+                           r.nombre as rol, p.id_personal
+                    FROM segurity.usuario u
+                    INNER JOIN segurity.rol r ON u.id_rol = r.id_rol
+                    LEFT JOIN bd.personal p ON p.usuario = u.id_usuario
+                    WHERE u.id_usuario = :id AND u.estado = "ACT"
+                    LIMIT 1';
+            $pdo = $this->getPDO();
+            $stmt = $pdo->prepare($sql);
+            $stmt->bindValue(':id', (int)$this->id_usuario, \PDO::PARAM_INT);
+            $stmt->execute();
+            $fila = $stmt->fetch(\PDO::FETCH_ASSOC);
+
+            return is_array($fila) ? $fila : null;
+        } catch (\Throwable $e) {
+            error_log('Sesión web: no se pudo validar el usuario (' . $e->getMessage() . ')');
+            return null;
+        }
+    }
+
     public function selectAllUser()
     {
         try {
@@ -169,11 +197,13 @@ class ModeloUsuarios extends ModelBase
                 throw new \Exception("El usuario  no existe.");
             }
 
-            // Editar el usuario.
+            // Editar el usuario. Se limpia el token para que cualquier sesión
+            // web abierta deje de ser válida en la siguiente petición.
             $data = [
-                'estado' => 'BLOQUED'
+                'estado'        => 'BLOQUED',
+                'token_session' => null,
             ];
-            $sql = 'UPDATE usuario SET estado = :estado WHERE id_usuario = :id';
+            $sql = 'UPDATE usuario SET estado = :estado, token_session = :token_session WHERE id_usuario = :id';
             $this->setSQL($sql);
             $this->update($data, $this->getIdUsuario());
             return ['exito'];
@@ -193,7 +223,8 @@ class ModeloUsuarios extends ModelBase
                 throw new \Exception("Fallo el id no existe");
             }
             //editar al doctor.
-            $sqlUsuario = 'UPDATE usuario SET estado = "ACT" WHERE id_usuario = :id';
+            // Al reactivar se exige un nuevo inicio de sesión.
+            $sqlUsuario = 'UPDATE usuario SET estado = "ACT", token_session = NULL WHERE id_usuario = :id';
             $this->setSQL($sqlUsuario);
             $this->update_logic($this->getIdUsuario());
             return ["exito"];
@@ -295,8 +326,8 @@ class ModeloUsuarios extends ModelBase
             if ($validar == []) {
                 throw new \Exception("Fallo el id no existe");
             }
-            //editar al doctor.
-            $sqlUsuario = 'UPDATE usuario SET estado = "DES" WHERE id_usuario = :id';
+            //editar al doctor. Se invalida la sesión web activa.
+            $sqlUsuario = 'UPDATE usuario SET estado = "DES", token_session = NULL WHERE id_usuario = :id';
             $this->setSQL($sqlUsuario);
             $this->update_logic($this->getIdUsuario());
             return ["exito"];

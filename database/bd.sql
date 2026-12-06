@@ -380,7 +380,11 @@ CREATE TABLE `cita` (
   `paciente_id_paciente` int(11) NOT NULL,
   `hora_salida` time NOT NULL,
   `doctor` int(11) NOT NULL,
-  `creado_en` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+  `reservado_por` int(11) DEFAULT NULL,
+  `slot_activo` tinyint(4) GENERATED ALWAYS AS (case when `doctor` > 0 and `estado` in ('Pendiente','Realizadas','Reservado') then 1 else NULL end) VIRTUAL,
+  `creado_en` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  UNIQUE KEY `uq_cita_slot_activo` (`doctor`,`fecha`,`hora`,`slot_activo`),
+  KEY `idx_cita_reservado_por` (`reservado_por`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
@@ -691,6 +695,23 @@ CREATE TABLE `especialidades_solicitadas` (
 ,`fecha` date
 ,`total_solicitudes` bigint(21)
 );
+
+-- --------------------------------------------------------
+
+--
+-- Estructura de tabla para la tabla `tasa_cambio`
+--
+
+CREATE TABLE `tasa_cambio` (
+  `fecha` date NOT NULL,
+  `tasa` decimal(12,4) NOT NULL,
+  `origen` varchar(10) NOT NULL DEFAULT 'API' COMMENT 'API o MANUAL (solo supervisor)',
+  `id_usuario` int(11) DEFAULT NULL COMMENT 'Usuario que fijó la tasa manual, si aplica',
+  `creado_en` timestamp NOT NULL DEFAULT current_timestamp(),
+  `actualizado_en` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  PRIMARY KEY (`fecha`),
+  KEY `idx_tasa_cambio_origen` (`origen`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------
 

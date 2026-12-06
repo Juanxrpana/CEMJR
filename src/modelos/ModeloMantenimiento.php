@@ -284,6 +284,115 @@ class ModeloMantenimiento extends ModelBase
 		return 'rclone'; // En Linux está en PATH
 	}
 
+	/**
+	 * Remoto de rclone donde se guarda la copia externa.
+	 * Se configura con RCLONE_REMOTE (ej. almacen) y RCLONE_BACKUP_PATH
+	 * (ej. /bases). Si RCLONE_REMOTE está vacío, la copia externa se omite.
+	 */
+	private function getRcloneRemote(): string
+	{
+		$remoto = trim((string)($_ENV['RCLONE_REMOTE'] ?? getenv('RCLONE_REMOTE') ?? ''));
+		if ($remoto === '') {
+			return '';
+		}
+
+		// Si ya viene con ruta (almacen:/bases) se respeta tal cual.
+		if (strpos($remoto, ':') !== false) {
+			return rtrim($remoto, '/');
+		}
+
+		$ruta = trim((string)($_ENV['RCLONE_BACKUP_PATH'] ?? getenv('RCLONE_BACKUP_PATH') ?? '/bases'));
+		return rtrim($remoto, ':') . ':/' . trim($ruta, '/');
+	}
+
+	/**
+	 * Sube el ZIP a la nube y verifica que el tamaño remoto coincida.
+	 * Devuelve null si todo está bien (o si no hay nube configurada) y un
+	 * mensaje de error si falla.
+	 */
+	private function subirBackupNube(string $zip): ?string
+	{
+		$remoto = $this->getRcloneRemote();
+		if ($remoto === '') {
+			return null;
+		}
+
+		if (!is_file($zip)) {
+			return "No se encontró el respaldo para subir a la nube: $zip";
+		}
+
+		$rclone = $this->getRclonePath();
+		$archivo = basename($zip);
+
+		$comando = $rclone . ' copy ' . escapeshellarg($zip) . ' ' . escapeshellarg($remoto)
+			. ' --include ' . escapeshellarg($archivo) . ' -v 2>&1';
+		$salida = [];
+		$estado = 1;
+		exec($comando, $salida, $estado);
+
+		if ($estado !== 0) {
+			return "No se pudo subir el respaldo a la nube ($remoto): " . implode(' ', $salida);
+		}
+
+		// Verificación real: el archivo debe existir en el remoto y tener el
+		// mismo tamaño que el ZIP local.
+		$comandoLista = $rclone . ' lsjson ' . escapeshellarg($remoto) . ' --files-only --recursive 2>&1';
+		$salidaLista = [];
+		$estadoLista = 1;
+		exec($comandoLista, $salidaLista, $estadoLista);
+
+		if ($estadoLista !== 0) {
+			return "El respaldo se subió, pero no se pudo verificar en la nube: " . implode(' ', $salidaLista);
+		}
+
+		$lista = json_decode(implode('', $salidaLista), true);
+		if (!is_array($lista)) {
+			return "El respaldo se subió, pero la verificación de la nube devolvió una respuesta inválida.";
+		}
+
+		$tamanoLocal = filesize($zip);
+		foreach ($lista as $item) {
+			$nombreRemoto = basename((string)($item['Path'] ?? $item['Name'] ?? ''));
+			if ($nombreRemoto !== $archivo) {
+				continue;
+			}
+
+			if ((int)($item['Size'] ?? -1) === (int)$tamanoLocal) {
+				return null;
+			}
+
+			return "La copia en la nube de $archivo no coincide en tamaño con la local.";
+		}
+
+		return "El respaldo $archivo no aparece en la nube después de subirlo.";
+	}
+
+	/**
+	 * Compara todos los ZIP locales con los de la nube. Pensado para un cron
+	 * de verificación: devuelve ok=false si falta algo o difiere.
+	 */
+	public function verificarNube(): array
+	{
+		$remoto = $this->getRcloneRemote();
+		if ($remoto === '') {
+			return ['ok' => false, 'error' => 'RCLONE_REMOTE no está configurado.'];
+		}
+
+		$rclone = $this->getRclonePath();
+		$local = rtrim(BACKUP_DIR_COS, DIRECTORY_SEPARATOR);
+		$comando = $rclone . ' check ' . escapeshellarg($local) . ' ' . escapeshellarg($remoto)
+			. ' --include ' . escapeshellarg('*.zip') . ' --size-only 2>&1';
+		$salida = [];
+		$estado = 1;
+		exec($comando, $salida, $estado);
+
+		return [
+			'ok'     => $estado === 0,
+			'salida' => implode("\n", $salida),
+			'remoto' => $remoto,
+		];
+	}
+
 	// diferencial
 	private function guardarCheckpointBinlog($archivo, $posicion)
 	{
@@ -464,6 +573,14 @@ class ModeloMantenimiento extends ModelBase
 			unlink($bdSistema);
 			unlink($bdSeguridad);
 
+			// Copia externa (rclone). Si falla, el respaldo local sigue siendo
+			// válido pero se avisa para que no pase desapercibido.
+			$errorNube = $this->subirBackupNube($nombreZip);
+			if ($errorNube !== null) {
+				$avisos[] = $errorNube;
+				error_log('Respaldo: ' . $errorNube);
+			}
+
 			$this->ultimoAviso = count($avisos) > 0 ? implode(' ', array_unique($avisos)) : null;
 			return true;
 		} catch (\Throwable $e) {
@@ -565,18 +682,27 @@ class ModeloMantenimiento extends ModelBase
 
 	public function traerBdsNube($backupRuta)
 	{
-		// cambiamos todas / por \\ y eliminamos la ultima.
-		$backupRuta = rtrim(str_replace('/', '\\', $backupRuta), '\\');
-		$rclone = $this->getRclonePath();
+		// En Windows se usan \ y en Linux se conserva /; antes se convertían
+		// todas las rutas y en Linux quedaban inválidas.
+		$backupRuta = (PHP_OS_FAMILY === 'Windows')
+			? rtrim(str_replace('/', '\\', $backupRuta), '\\')
+			: rtrim($backupRuta, '/\\');
 
-		// dentro del comando se agrega las comillas con el delimitador \"
-		$comando = "$rclone copy almacen:/bases/ \"$backupRuta\" --include \"*.zip\" --ignore-existing -v";
+		$rclone = $this->getRclonePath();
+		$remoto = $this->getRcloneRemote();
+		if ($remoto === '') {
+			$remoto = 'almacen:/bases';
+		}
+
+		$comando = $rclone . ' copy ' . escapeshellarg($remoto) . ' ' . escapeshellarg($backupRuta)
+			. ' --include ' . escapeshellarg('*.zip') . ' --ignore-existing -v';
 		exec($comando, $output, $status);
+
 		if ($status === 0) {
 			return "Descarga completa. Solo se copiaron archivos nuevos.";
-		} else {
-			return "Ocurrio un error al descargar los respaldos.";
 		}
+
+		return "Ocurrió un error al descargar los respaldos.";
 	}
 
 	public function restaurarBackup($backupRuta, $nombreZip)

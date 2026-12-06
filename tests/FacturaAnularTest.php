@@ -12,16 +12,21 @@ class FacturaAnularTest extends TestCase
     private $modelo;
     private $db;
     private $idFactura = null;
+    private $tasaPrevia = null;
 
     protected function setUp(): void
     {
         $this->modelo = new ModeloReporte();
         $this->db = (new Db())->connectionSistema();
         $this->iniciarSesionDePrueba();
+        // La tasa oficial ahora vive en BD, no en la sesión.
+        $this->tasaPrevia = $this->fijarTasaOficialPrueba(40.00);
     }
 
     protected function tearDown(): void
     {
+        $this->restaurarTasaOficialPrueba($this->tasaPrevia);
+
         if ($this->idFactura !== null) {
             $this->db->exec("DELETE FROM bd.pagodefactura WHERE id_factura = " . (int)$this->idFactura);
             $this->db->exec("DELETE FROM bd.detalle_factura WHERE id_factura = " . (int)$this->idFactura);
@@ -36,7 +41,11 @@ class FacturaAnularTest extends TestCase
         $_SESSION['dolar'] = 40.00;
         $_SESSION['dolar_fecha'] = date("Y-m-d");
         $tasa = 40.00;
-        $total = round(1500.00 * $tasa, 2);
+        $precioServicio = (float)$this->db
+            ->query("SELECT precio FROM bd.serviciomedico WHERE id_servicioMedico = 23")
+            ->fetchColumn();
+        $this->assertGreaterThan(0, $precioServicio, 'El servicio 23 debe existir y tener precio.');
+        $total = round($precioServicio * $tasa, 2);
 
         $factura = new ModeloFactura();
         $factura->setIdCliente(5);

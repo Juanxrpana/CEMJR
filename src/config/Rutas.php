@@ -200,19 +200,32 @@ class Rutas
         }
 
         if (isset($_SESSION["id_usuario"]) && $_SESSION["id_usuario"] != '') {
-            $modelo_u = new ModeloUsuarios($_SESSION["id_usuario"]);
-            $modelo_u->setIdUsuario($_SESSION["id_usuario"]);
-            $us = $modelo_u->buscar_por_id();
-            // print_r($us["token"]);
-            // echo "\n--------";
-            // print_r($_SESSION);
-            // echo "\n --------";
+            $modelo_u = new ModeloUsuarios(true);
+            $modelo_u->setIdUsuario((int)$_SESSION["id_usuario"]);
+            $us = $modelo_u->datosSesionWeb();
 
-            // print_r((isset($_SESSION["token_de_session"]) && $_SESSION["token_de_session"] != "" && $_SESSION["token_de_session"] =! $us["token"]) ? "b" : "a" );
-            // echo "linea 35";
+            $tokenSesion = (string)($_SESSION["token_de_session"] ?? '');
+            $tokenBd     = is_array($us) ? (string)($us["token"] ?? '') : '';
 
-            if (noigual($us["token"], $_SESSION["token_de_session"])) {
-                header("location: /");
+            // Usuario inactivo/bloqueado, sin token o con un token distinto:
+            // la sesión ya no sirve. Se destruye y se detiene la ejecución para
+            // que el controlador no llegue a ejecutarse.
+            if (
+                !is_array($us)
+                || $tokenBd === ''
+                || $tokenSesion === ''
+                || !hash_equals($tokenBd, $tokenSesion)
+            ) {
+                $this->invalidarSesionWeb('token inválido o usuario sin acceso');
+            }
+
+            // El rol puede haber cambiado desde el inicio de sesión: se
+            // refresca en cada petición para que los permisos sean los actuales.
+            if (!empty($us["id_rol"])) {
+                $_SESSION["id_rol"] = $us["id_rol"];
+            }
+            if (!empty($us["rol"])) {
+                $_SESSION["rol"] = $us["rol"];
             }
         }
         if ($this->controlador == "ControllerInicio" || $this->controlador == "ControllerPerfil" || $this->controlador == "ControllerApi" || $this->controlador == "ControllerBitacora" || $this->controlador == "ControllerChat") {
@@ -221,9 +234,7 @@ class Rutas
         }
 
         if (empty($_SESSION['id_rol'])) {
-            session_destroy();
-            header("location: /");
-            return;
+            $this->invalidarSesionWeb('sesión sin rol asignado');
         }
 
         $permiso = $this->equivalentes[$metodo] ?? $metodo;
@@ -249,6 +260,41 @@ class Rutas
 
         //  Ejecución final para peticiones web tradicionales
         call_user_func($metodo, $parametro ?? []);
+    }
+
+    /**
+     * Destruye la sesión web actual, borra la cookie y redirige al inicio.
+     * Siempre termina la petición para que el controlador no se ejecute.
+     */
+    private function invalidarSesionWeb(string $motivo = ''): void
+    {
+        if ($motivo !== '') {
+            error_log('Sesión web invalidada: ' . $motivo);
+        }
+
+        $_SESSION = [];
+
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            if (ini_get('session.use_cookies')) {
+                $params = session_get_cookie_params();
+                setcookie(
+                    session_name(),
+                    '',
+                    [
+                        'expires'  => time() - 42000,
+                        'path'     => $params['path'] ?? '/',
+                        'domain'   => $params['domain'] ?? '',
+                        'secure'   => (bool)($params['secure'] ?? false),
+                        'httponly' => (bool)($params['httponly'] ?? true),
+                        'samesite' => $params['samesite'] ?? 'Strict',
+                    ]
+                );
+            }
+            session_destroy();
+        }
+
+        header('Location: /');
+        exit;
     }
 
     /**

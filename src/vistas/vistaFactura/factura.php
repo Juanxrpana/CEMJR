@@ -6,6 +6,10 @@
 // window.location.href.split("/")[6], que casi nunca existía y cuando existía
 // no tenía relación con la hospitalización que se iba a facturar.
 $idHospitalizacion = isset($_GET['idH']) ? preg_replace('/[^0-9]/', '', (string)$_GET['idH']) : '';
+
+// Solo Administrador/Superadmin puede ajustar la tasa oficial del día.
+$rolActual = strtolower(trim((string)($_SESSION['rol'] ?? '')));
+$puedeAjustarTasa = in_array($rolActual, ['administrador', 'admin', 'superadmin'], true);
 ?>
 <div class="col-12 m-auto pt-3 contenedor-fondo" style="height: 100vh;"<?= $idHospitalizacion !== '' ? ' data-id-hospitalizacion="' . htmlspecialchars($idHospitalizacion, ENT_QUOTES, 'UTF-8') . '"' : '' ?>>
     <h5 style="width: 95%; " class="m-auto mb-3">Facturación
@@ -176,8 +180,10 @@ $idHospitalizacion = isset($_GET['idH']) ? preg_replace('/[^0-9]/', '', (string)
                             TASA:
                         </label>
                         <span id="tasaCambioActual" class="fw-bolder"></span>
-                        <button type="button" id="btnGuardarTasa" class="btn btn-sm btn-outline-secondary py-0 px-2"
-                            title="Ajustar la tasa de cambio manualmente">cambiar</button>
+                        <?php if ($puedeAjustarTasa): ?>
+                            <button type="button" id="btnGuardarTasa" class="btn btn-sm btn-outline-secondary py-0 px-2"
+                                title="Ajustar la tasa de cambio manualmente (solo Administrador/Superadmin)">cambiar</button>
+                        <?php endif; ?>
                     </div>
 
                     <div class="d-flex align-items-center">

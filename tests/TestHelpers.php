@@ -42,6 +42,55 @@ trait TestHelpers
         $stmt->execute(['estado' => $estado, 'id' => $id]);
     }
 
+    /**
+     * Fija la tasa oficial de hoy para una prueba y devuelve la fila previa
+     * (o null si no existía) para restaurarla en tearDown.
+     */
+    protected function fijarTasaOficialPrueba(float $tasa): ?array
+    {
+        $pdo = (new \App\modelos\Db())->connectionSistema();
+        $hoy = date('Y-m-d');
+
+        $stmt = $pdo->prepare('SELECT * FROM bd.tasa_cambio WHERE fecha = :fecha');
+        $stmt->execute(['fecha' => $hoy]);
+        $previa = $stmt->fetch(\PDO::FETCH_ASSOC);
+        $previa = is_array($previa) ? $previa : null;
+
+        $upsert = $pdo->prepare(
+            "INSERT INTO bd.tasa_cambio (fecha, tasa, origen, id_usuario)
+             VALUES (:fecha, :tasa, 'TEST', NULL)
+             ON DUPLICATE KEY UPDATE tasa = VALUES(tasa), origen = 'TEST', id_usuario = NULL"
+        );
+        $upsert->execute(['fecha' => $hoy, 'tasa' => $tasa]);
+
+        return $previa;
+    }
+
+    /** Restaura la tasa oficial que estaba antes de la prueba. */
+    protected function restaurarTasaOficialPrueba(?array $previa): void
+    {
+        $pdo = (new \App\modelos\Db())->connectionSistema();
+        $hoy = date('Y-m-d');
+
+        if ($previa === null) {
+            $stmt = $pdo->prepare('DELETE FROM bd.tasa_cambio WHERE fecha = :fecha');
+            $stmt->execute(['fecha' => $hoy]);
+            return;
+        }
+
+        $stmt = $pdo->prepare(
+            'UPDATE bd.tasa_cambio
+             SET tasa = :tasa, origen = :origen, id_usuario = :id_usuario
+             WHERE fecha = :fecha'
+        );
+        $stmt->execute([
+            'tasa'       => $previa['tasa'],
+            'origen'     => $previa['origen'],
+            'id_usuario' => $previa['id_usuario'],
+            'fecha'      => $hoy,
+        ]);
+    }
+
     /** Elimina físicamente un registro creado por una prueba. */
     protected function borrarRegistro(string $db, string $tabla, string $columna, $id): void
     {

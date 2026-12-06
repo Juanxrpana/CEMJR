@@ -527,9 +527,13 @@ class ModeloDoctores extends ModelBase
             if ($this->search($data, false) == []) {
                 throw new \Exception("El id del usuario no existe.");
             }
-            $sql = 'UPDATE segurity.usuario SET estado =:estado WHERE id_usuario = :id';
+            // Al desactivar, se limpia el token para cerrar la sesión web.
+            $sql = 'UPDATE segurity.usuario SET estado = :estado, token_session = :token_session WHERE id_usuario = :id';
             $this->setSQL($sql);
-            $this->update(['estado' => $estado], $data['id_usuario']);
+            $this->update(
+                ['estado' => $estado, 'token_session' => null],
+                $data['id_usuario']
+            );
             return ["exito"];
         } catch (\Exception $e) {
             return $e->getMessage();
@@ -545,7 +549,8 @@ class ModeloDoctores extends ModelBase
             if ($this->search($data, false) == []) {
                 throw new \Exception("El id del usuario no existe.");
             }
-            $sql = 'UPDATE segurity.usuario SET estado = "ACT" WHERE id_usuario = :id';
+            // Al reactivar se exige un nuevo inicio de sesión.
+            $sql = 'UPDATE segurity.usuario SET estado = "ACT", token_session = NULL WHERE id_usuario = :id';
             $this->setSQL($sql);
             $this->update_logic($data['id_usuario']);
             return ["exito"];

@@ -302,6 +302,7 @@ return [
     //Mantenimiento
     "mantenimiento" => "consultar",
     "bajarBdsNube" => "consultar",
+    "descargarRespaldo" => "consultar",
     "consultarBd" => "consultar",
     "generarRespaldo" => "guardar",
     "restaurarRespaldo" => "guardar",

@@ -30,6 +30,9 @@ inconsistentes. Haz un respaldo antes:
 | 006 | `006_usuario_y_permisos_respaldo.sql` | Consolida la creación de `cemjr_app` y todos sus permisos, incluidos los globales de respaldo y `SELECT ON mysql.proc`. Es idempotente y sirve para instalaciones nuevas o para asegurar el usuario antes de habilitar los respaldos. |
 | 007 | `007_patologia_unica_y_trigger_enfermo.sql` | Evita patologías duplicadas por paciente/día con `fecha_dia` + `uq_patologia_paciente_dia`; conserva una copia de los duplicados y recrea el trigger `ENFERMO` en una sola sentencia. |
 | 008 | `008_hospitalizacion_control.sql` | Agrega `hospitalizacion.control_id_control` con FK a `control` para asociar cada hospitalización con su control clínico. Es idempotente: omite columna, índice o FK si ya existen. Las filas antiguas quedan `NULL` y usan el fallback del modelo. |
+| 009 | `009_tasa_cambio_oficial.sql` | Crea `tasa_cambio`, la fuente de verdad de la tasa oficial del día (Bs por USD). La escribe el servidor desde la API o un supervisor; el navegador ya no puede imponerla. Es idempotente. |
+| 010 | `010_cita_reserva_propietario.sql` | Agrega `cita.reservado_por` para registrar qué usuario creó la reserva temporal. Al confirmar, solo ese usuario puede convertirla en cita Pendiente. Es idempotente. |
+| 011 | `011_cita_slot_unico.sql` | Agrega la columna generada `slot_activo` y el índice único `uq_cita_slot_activo` (doctor, fecha, hora) para que dos peticiones simultáneas no ocupen la misma franja. Respalda duplicados en `cita_dup_backup` y los deja como `Expirado`. Es idempotente. |
 
 ## Notas sobre la 006
 
