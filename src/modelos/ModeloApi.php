@@ -20,6 +20,59 @@ class ModeloApi extends ModelBase
     }
 
     /**
+     * Indica si el usuario tiene rol Administrador o Superadmin.
+     * Se usa para permitir el alcance completo en la API.
+     */
+    public function esAdministrador(int $idUsuario): bool
+    {
+        $this->setSQL(
+            "SELECT id_rol FROM segurity.usuario
+             WHERE id_usuario = :id_usuario AND estado = 'ACT'
+             LIMIT 1"
+        );
+        $fila = $this->search(['id_usuario' => $idUsuario], false);
+
+        return !empty($fila) && in_array((int)$fila['id_rol'], [1, 10], true);
+    }
+
+    /**
+     * Indica si el doctor tiene relación clínica con el paciente: un control
+     * activo suyo o una cita vigente/realizada.
+     */
+    public function pacienteDelDoctor(int $idUsuario, int $idPaciente): bool
+    {
+        $this->setSQL(
+            "SELECT 1 AS existe FROM control c
+             WHERE c.id_usuario = :id_usuario
+               AND c.id_paciente = :id_paciente
+               AND c.estado = 'ACT'
+             LIMIT 1"
+        );
+        $fila = $this->search(
+            ['id_usuario' => $idUsuario, 'id_paciente' => $idPaciente],
+            false
+        );
+        if (!empty($fila)) {
+            return true;
+        }
+
+        $this->setSQL(
+            "SELECT 1 AS existe FROM cita c
+             INNER JOIN personal pe ON pe.id_personal = c.doctor
+             WHERE pe.usuario = :id_usuario
+               AND c.paciente_id_paciente = :id_paciente
+               AND c.estado IN ('Pendiente', 'Reservado', 'Realizadas')
+             LIMIT 1"
+        );
+        $fila = $this->search(
+            ['id_usuario' => $idUsuario, 'id_paciente' => $idPaciente],
+            false
+        );
+
+        return !empty($fila);
+    }
+
+    /**
      * Devuelve el paciente asociado al usuario por cédula, o null si no hay.
      */
     public function pacienteDeUsuario(int $idUsuario): ?array

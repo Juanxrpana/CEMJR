@@ -264,6 +264,9 @@ class ModeloPacientes extends ModelBase
 			$this->update($data, $this->getIdPaciente());
 
 			return ["exito"];
+		} catch (\PDOException $e) {
+			error_log("Error SQL al actualizar paciente: " . $e->getMessage());
+			return 'No se pudo actualizar el paciente.';
 		} catch (\Exception $e) {
 			return $e->getMessage();
 		}

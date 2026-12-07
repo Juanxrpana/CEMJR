@@ -105,7 +105,30 @@ Los otros 26 pendientes son extra: `SEC-*`, `H-*`, `AI-*`, `DB-05`, `DEF-05`, `O
 
 ---
 
-## 6. Dónde iba y qué sigue
+## 6. Avance de la sesión del 2026-12-07 (madrugada)
+
+Se trabajó solo en local; **no se tocó el VPS ni se hizo push**.
+
+### Código implementado
+- **DEF-P01:** `ModeloPacientes::update_paciente()` separa `PDOException` y devuelve mensaje genérico; el detalle va a `error_log`. Los errores de negocio (cédula duplicada, id inexistente) conservan su mensaje.
+- **API-4.3:** `mostrarTodasCitasHoy()` y `mostrarHospitalizacionesApk()` aceptan `limite`/`offset`; tope 500 y valor por defecto 200.
+- **API-2.3:** `ModeloApi::esAdministrador()` y `pacienteDelDoctor()`; `ControllerApi` restringe controles/patologías a pacientes con control o cita del doctor. Admin/Superadmin mantienen acceso total.
+
+### Pruebas ejecutadas
+- `tests/PacienteEditarTest.php`: 1/1.
+- `tests/CitaConsultarTest.php` + `tests/HospitalizacionConsultarTest.php`: 4/4.
+- `tests/ValidacionNombreTest.php`: 18/18.
+- `tests/factura_integracion_test.php`: 197 pruebas, 3 fallos preexistentes.
+- Prueba manual de API-2.3: doctor 42/paciente 25 → permitido; doctor 45/paciente 25 → denegado; admin → permitido.
+
+### No se hizo
+- **API-1.4:** requiere migración para contador atómico y bloqueo por cuenta; no se implementó.
+- Las 11 pruebas con BD del lote nocturno, salvo las listadas arriba.
+- Nada de VPS.
+
+---
+
+## 7. Dónde iba y qué sigue
 
 No se inició el lote nocturno. El plan era avanzar sin tocar VPS ni producción:
 
@@ -134,7 +157,7 @@ No se inició el lote nocturno. El plan era avanzar sin tocar VPS ni producción
 
 ---
 
-## 7. Archivos y comandos útiles
+## 8. Archivos y comandos útiles
 
 ### Archivos clave
 ```text
@@ -171,7 +194,7 @@ git push
 
 ---
 
-## 8. Lo que necesito del usuario, de una vez
+## 9. Lo que necesito del usuario, de una vez
 
 1. **Permiso** para modificar el repo local y dejar commits, sin push y sin tocar el VPS.
 2. **Confirmar la regla de API-2.3:** el médico solo ve pacientes que tenga asignados; Administrador/Superadmin ven todo.

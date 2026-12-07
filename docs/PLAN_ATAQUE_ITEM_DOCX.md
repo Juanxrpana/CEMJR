@@ -28,14 +28,14 @@
 
 | ID | Código en ITEM.docx | Estado | Qué falta | Cómo se cierra |
 |---|---|---|---|---|
-| **DEF-P01** | Pacientes DEF-P01 | Verificar/corregir | `update_paciente()` sigue publicando `getMessage()`; la prueba de dirección de 70.000 caracteres no se ejecutó | Mensaje genérico al cliente y detalle en `error_log`; ejecutar la prueba de longitud |
+| **DEF-P01** | Pacientes DEF-P01 | En código / falta prueba | El catch de `PDOException` ya devuelve mensaje genérico y registra en `error_log`; falta la prueba de 70.000 caracteres y un fallo SQL simulado | Ejecutar la prueba de longitud y confirmar que no se filtra `SQLSTATE` |
 | **CM-05** | Control CM-05 | Verificado | Backfill aplicado: 65 patologías, 7 históricas sin control porque no había control ese día. El control 92 tiene 2 patologías asociadas (Talón de aquiles y Gastroenteritis viral) | Evidencia: conteo 65/7 y consulta por `id_control` del control 92 |
 | **CM-19** | Control CM-19 | Verificar | Falta prueba con BD de inserción parcial y rollback | Ejecutar con dos inserciones y una fallida; verificar que no queden filas huérfanas |
 | **CM-02** | Control CM-02 | Verificar | Falta probar entre usuarios con BD que un médico no accede a controles ajenos | Ejecutar con dos médicos y adjuntar 403 |
 | **INV-10** | Inventario INV-10 | Verificar | Falta ejecutar la prueba de concurrencia de lotes con BD | Ejecutar `tests/InventarioLotesTest.php` con dos conexiones y stock no negativo |
-| **API-2.3** | Móvil 2.3 | Implementar | `ControllerApi` valida "personal del centro", no que el paciente sea del doctor | Validar propiedad por paciente en cada herramienta; probar doctor A contra paciente de B. `AI-PAC` es el mismo defecto |
+| **API-2.3** | Móvil 2.3 | En código / falta prueba | `ControllerApi` ya valida control o cita del doctor con el paciente; Admin/Superadmin ven todo. Falta la prueba HTTP con dos usuarios | Probar doctor A contra paciente de B y adjuntar 403; probar Admin con acceso total. `AI-PAC` es el mismo defecto |
 | **API-3.2** | Móvil 3.2 | Implementar | Perfil y hospitalización devuelven cédula, teléfono, correo, rol y datos clínicos | Devolver solo los campos de cada pantalla; enmascarar datos; separar el detalle clínico con permiso |
-| **API-4.3** | Móvil 4.3 | Implementar | `mostrarTodasCitasHoy()` y `mostrarHospitalizacionesApk()` no tienen `LIMIT` | Añadir paginación (`page`/`offset`/`LIMIT`) y probar con volumen |
+| **API-4.3** | Móvil 4.3 | En código / falta prueba | `mostrarTodasCitasHoy()` y `mostrarHospitalizacionesApk()` ya aceptan `limite`/`offset` (tope 500, default 200); falta prueba con volumen | Ejecutar con más de 200 registros y verificar tope y offset |
 
 ---
 

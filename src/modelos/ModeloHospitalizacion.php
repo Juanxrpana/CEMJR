@@ -51,7 +51,7 @@ class ModeloHospitalizacion extends ModelBase
     //     }
     // }
 
-    public function mostrarHospitalizacionesApk($idDoctor = null)
+    public function mostrarHospitalizacionesApk($idDoctor = null, $limite = 200, $offset = 0)
     {
         try {
             $data = [];
@@ -83,6 +83,9 @@ class ModeloHospitalizacion extends ModelBase
 
             $sql .= " GROUP BY h.id_hospitalizacion
                 ORDER BY h.fecha_hora_inicio ASC";
+            $limite = max(1, min(500, (int)$limite));
+            $offset = max(0, (int)$offset);
+            $sql .= " LIMIT {$limite} OFFSET {$offset}";
             $this->setSQL($sql);
             return $this->search($data);
         } catch (\Exception $e) {

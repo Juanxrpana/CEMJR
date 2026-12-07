@@ -134,6 +134,25 @@ function validarPersonalDelCentroApi(): int
     return (int)$idUsuario;
 }
 
+/**
+ * Restringe los datos clínicos de un paciente al doctor que lo atiende.
+ * Administrador y Superadmin mantienen alcance completo.
+ */
+function validarAccesoPacienteApi(int $idUsuario, int $idPaciente): void
+{
+    $modelo = new ModeloApi();
+    if ($modelo->esAdministrador($idUsuario)) {
+        return;
+    }
+
+    if (!$modelo->pacienteDelDoctor($idUsuario, $idPaciente)) {
+        http_response_code(403);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['ok' => false, 'error' => 'Sin permiso para consultar este paciente']);
+        exit;
+    }
+}
+
 //busca pacientes por cédula, nombre o apellido.
 function apiBuscarPaciente($datos = [])
 {
@@ -158,7 +177,7 @@ function apiControlesPaciente($datos)
 {
     if (ob_get_length()) ob_clean();
     validarApiKeyCompartida();
-    validarPersonalDelCentroApi();
+    $idUsuario = validarPersonalDelCentroApi();
     header('Content-Type: application/json; charset=utf-8');
 
     if (empty($datos[0]) || !is_numeric($datos[0])) {
@@ -167,8 +186,11 @@ function apiControlesPaciente($datos)
         exit;
     }
 
+    $idPaciente = (int)$datos[0];
+    validarAccesoPacienteApi($idUsuario, $idPaciente);
+
     $modelo = new ModeloApi();
-    echo json_encode($modelo->controlesRecientes((int)$datos[0]));
+    echo json_encode($modelo->controlesRecientes($idPaciente));
     exit;
 }
 
@@ -177,7 +199,7 @@ function apiPatologiasPaciente($datos)
 {
     if (ob_get_length()) ob_clean();
     validarApiKeyCompartida();
-    validarPersonalDelCentroApi();
+    $idUsuario = validarPersonalDelCentroApi();
     header('Content-Type: application/json; charset=utf-8');
 
     if (empty($datos[0]) || !is_numeric($datos[0])) {
@@ -186,7 +208,10 @@ function apiPatologiasPaciente($datos)
         exit;
     }
 
+    $idPaciente = (int)$datos[0];
+    validarAccesoPacienteApi($idUsuario, $idPaciente);
+
     $modelo = new ModeloApi();
-    echo json_encode($modelo->patologiasDePaciente((int)$datos[0]));
+    echo json_encode($modelo->patologiasDePaciente($idPaciente));
     exit;
 }

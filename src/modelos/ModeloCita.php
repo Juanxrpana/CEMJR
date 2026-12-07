@@ -239,7 +239,7 @@ class ModeloCita extends ModelBase
 		}
 	}
 
-	public function mostrarTodasCitasHoy($idDoctor = null)
+	public function mostrarTodasCitasHoy($idDoctor = null, $limite = 200, $offset = 0)
 	{
 		try {
 			$data = ['fecha' => date("Y-m-d")];
@@ -259,6 +259,9 @@ class ModeloCita extends ModelBase
 			}
 
 			$sql .= ' ORDER BY pe.nombre, c.hora';
+			$limite = max(1, min(500, (int)$limite));
+			$offset = max(0, (int)$offset);
+			$sql .= " LIMIT {$limite} OFFSET {$offset}";
 			$this->setSQL($sql);
 			return $this->search($data);
 		} catch (\Exception $e) {
