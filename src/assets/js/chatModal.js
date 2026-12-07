@@ -194,6 +194,11 @@ if ($btnFlotante && $modalEl) {
             contenido += `<p class="chat-observacion"><em>${escaparHtml(resp.observacion)}</em></p>`;
         }
 
+        // 4.2: aviso de que la respuesta usa IA. FastAPI lo envía en `aviso_ia`.
+        if (resp.aviso_ia) {
+            contenido += `<p class="chat-aviso-ia">${escaparHtml(resp.aviso_ia)}</p>`;
+        }
+
         const claseEmergencia =
             resp.tipo_respuesta === "emergencia" ? " chat-burbuja-emergencia" : "";
 
