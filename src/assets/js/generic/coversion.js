@@ -103,40 +103,95 @@ export const guardarTasaManual = async (valor) => {
   return tasa;
 };
 
+const URL_TASA_SERVIDOR = "/Inicio/tasaOficial";
+
 /**
- * Consulta la tasa del dia a la API y la guarda en localStorage.
+ * Pide al servidor la tasa con la que realmente se cobrará.
  *
- * La API solo se usa como FUENTE: si responde, el valor de hoy manda. Si falla
- * o devuelve algo invalido, NO se toca lo que ya esta guardado: mejor un valor
- * de ayer que un 0, que rompe todos los calculos.
+ * Es la fuente correcta: la API externa puede cambiar durante el día, pero el
+ * servidor conserva en `tasa_cambio` la tasa oficial con la que calcula la
+ * factura. Si el navegador usara otra, el total mostrado no cuadraría con el
+ * guardado ("Falta cubrir X Bs").
+ */
+const consultarTasaServidor = async () => {
+  const respuesta = await fetch(URL_TASA_SERVIDOR, {
+    headers: { Accept: "application/json" },
+    credentials: "same-origin",
+    cache: "no-store",
+  });
+
+  if (!respuesta.ok) {
+    throw new Error(`El servidor respondió HTTP ${respuesta.status}`);
+  }
+
+  const cuerpo = await respuesta.json();
+  const tasa = redondearTasa(Number(cuerpo?.tasa));
+
+  if (!cuerpo?.ok || !Number.isFinite(tasa) || tasa <= 0) {
+    throw new Error("El servidor no devolvió una tasa válida");
+  }
+
+  return { tasa, fecha: cuerpo.fecha || hoyISO() };
+};
+
+/**
+ * Devuelve la tasa vigente.
  *
- * @param {{forzar?: boolean}} opciones
- *   forzar=true ignora la cache local y siempre pregunta a la API.
+ * Orden: servidor (tasa oficial persistida) → API externa → caché local.
+ * El servidor manda siempre para que lo mostrado y lo cobrado coincidan.
+ * La caché solo se usa si ambos orígenes fallan.
+ *
+ * @param {{forzar?: boolean}} opciones  `forzar` ignora la caché local.
  * @returns {Promise<{
  *   tasa: number,
- *   origen: 'api'|'cache'|'manual',
+ *   origen: 'servidor'|'api'|'cache',
  *   fecha: string,
- *   actualizada: boolean,   // true solo si la API respondio con datos validos
+ *   actualizada: boolean,
+ *   persistida?: boolean,
  *   error?: string
  * }>}
  */
 export const valorDolar = async ({ forzar = false } = {}) => {
-  // Si ya tenemos la de hoy y no se fuerza, se reutiliza sin llamar a la API.
-  if (!forzar && tasaGuardada() > 0 && tasaEsDeHoy()) {
-    tipoCambio = tasaGuardada();
-    return {
-      tasa: tipoCambio,
-      origen: "cache",
-      fecha: fechaTasaGuardada(),
-      actualizada: false,
-    };
-  }
-
   // Si ya hay una consulta en curso se comparte: dos módulos pidiendo la tasa
   // al mismo tiempo hacen una sola peticion.
   if (promesaEnVuelo) return promesaEnVuelo;
 
   promesaEnVuelo = (async () => {
+    let errorServidor = "";
+
+    // 1) La tasa oficial del servidor es la única con la que se cobra.
+    try {
+      const oficial = await consultarTasaServidor();
+      const guardada = persistirTasa(oficial.tasa, oficial.fecha);
+      tipoCambio = oficial.tasa;
+
+      return {
+        tasa: oficial.tasa,
+        origen: "servidor",
+        fecha: oficial.fecha,
+        actualizada: true,
+        persistida: guardada,
+      };
+    } catch (error) {
+      errorServidor = error?.message ?? String(error);
+      console.warn("No se pudo obtener la tasa del servidor:", errorServidor);
+    }
+
+    // Si no se forzó una consulta y ya hay una tasa de hoy, se prefiere la
+    // caché antes que la API externa: es más probable que coincida con la del
+    // servidor que un valor que acaba de cambiar en un tercero.
+    if (!forzar && tasaGuardada() > 0 && tasaEsDeHoy()) {
+      tipoCambio = tasaGuardada();
+      return {
+        tasa: tipoCambio,
+        origen: "cache",
+        fecha: fechaTasaGuardada(),
+        actualizada: false,
+        error: `Servidor: ${errorServidor}`,
+      };
+    }
+
+    // 2) Respaldo: API externa. Se usa solo si el servidor no respondió.
     try {
       const control = new AbortController();
       // 5 s: si la API se cuelga no se deja la pantalla esperando.
@@ -169,9 +224,8 @@ export const valorDolar = async ({ forzar = false } = {}) => {
         );
       }
 
-      // 4) Solo ahora se pisa localStorage.
-      // La tasa oficial la resuelve y persiste el servidor; el navegador ya no
-      // la envía al cargar la página para no poder imponerla.
+      // 4) Solo ahora se pisa localStorage. La caché no debe quedar por encima
+      //    de una tasa válida recién obtenida.
       const guardada = persistirTasa(tasa, hoyISO());
       tipoCambio = tasa;
 
@@ -183,6 +237,7 @@ export const valorDolar = async ({ forzar = false } = {}) => {
         // Si el navegador no deja guardar, el valor sigue sirviendo para esta
         // pantalla pero se pierde al recargar: hay que avisarlo.
         persistida: guardada,
+        error: errorServidor ? `Servidor: ${errorServidor}` : undefined,
       };
     } catch (error) {
       // Al no llegar aqui, localStorage queda intacto con la ultima tasa buena.
@@ -193,7 +248,9 @@ export const valorDolar = async ({ forzar = false } = {}) => {
         origen: "cache",
         fecha: fechaTasaGuardada(),
         actualizada: false,
-        error: error?.message ?? String(error),
+        error: [errorServidor, error?.message ?? String(error)]
+          .filter(Boolean)
+          .join(" | "),
       };
     } finally {
       promesaEnVuelo = null;

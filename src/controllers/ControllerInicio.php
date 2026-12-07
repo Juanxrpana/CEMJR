@@ -226,6 +226,38 @@ function citasDeHoy()
     echo json_encode($modelo->contarCitasDeHoy());
 }
 
+/**
+ * Tasa oficial con la que el servidor calculará la factura.
+ *
+ * El navegador la consulta antes de pintar importes para no usar una tasa
+ * distinta (la API externa cambia durante el día). Sin esta sincronización,
+ * el total mostrado y el total guardado podían diferir por céntimos o bolívares.
+ */
+function tasaOficial()
+{
+    header('Content-Type: application/json; charset=UTF-8');
+
+    if (empty($_SESSION['id_usuario'])) {
+        http_response_code(401);
+        echo json_encode(['ok' => false, 'error' => 'La sesión expiró. Inicie sesión nuevamente.']);
+        return;
+    }
+
+    $tasa = tasaOficialDelDia();
+
+    if (!is_numeric($tasa) || (float)$tasa <= 0) {
+        http_response_code(503);
+        echo json_encode(['ok' => false, 'error' => 'No hay una tasa oficial disponible.']);
+        return;
+    }
+
+    echo json_encode([
+        'ok'    => true,
+        'tasa'  => round((float)$tasa, 2),
+        'fecha' => date('Y-m-d'),
+    ]);
+}
+
 function cerrarSession()
 {
     $bitacora = new ModeloBitacora(false);

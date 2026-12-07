@@ -839,7 +839,8 @@ class ModeloFactura extends ModelBase
 
 			if ($totalReal > 0 && $diferencia > 0.10) {
 				throw new \DomainException(
-					"Falta cubrir " . number_format($diferencia, 2, '.', '') . " Bs del total de la factura."
+					"Falta cubrir " . number_format($diferencia, 2, '.', '') . " Bs del total de la factura. "
+					. "Si la tasa de cambio cambió, recargue la página y confirme de nuevo."
 				);
 			}
 			if ($totalReal > 0 && $diferencia < -0.10) {

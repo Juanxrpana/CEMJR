@@ -2473,6 +2473,25 @@ addEventListener("DOMContentLoaded", async function () {
     formConfirmar.addEventListener("submit", async function (e) {
       e.preventDefault();
 
+      // La tasa oficial puede cambiar mientras el modal está abierto. Se
+      // vuelve a consultar al servidor y, si cambió, se repinta y se pide
+      // confirmar de nuevo en vez de enviar un pago que no cuadra con el total.
+      const tasaAntesDeEnviar = TIPO_CAMBIO;
+      const infoTasaEnvio = await valorDolar({ forzar: true });
+
+      if (
+        infoTasaEnvio?.tasa > 0 &&
+        Math.abs(infoTasaEnvio.tasa - tasaAntesDeEnviar) >= 0.01
+      ) {
+        aplicarTasa(infoTasaEnvio.tasa);
+        alertError(
+          "Tasa actualizada",
+          `La tasa oficial cambió de ${formatBS(tasaAntesDeEnviar)} a ${formatBS(
+            infoTasaEnvio.tasa,
+          )} Bs/USD. Revise los montos y confirme de nuevo.`,
+        );
+        return;
+      }
 
       if (
         esMenorPaciente &&
