@@ -31,12 +31,15 @@
             </button>
             <div class="d-flex justify-content-between align-items-center mt-2 mb-2">
                 <h5 class="fw-bold mb-0">Pacientes</h5>
-                <?php if (($validacionCargo ?? 0) == 1): ?>
-                    <div class="btn-group btn-group-sm" id="filtroPacientes" data-modo="mios" role="group" aria-label="Filtro de pacientes">
-                        <button type="button" class="btn btn-primary" data-filtro="mios">Mis pacientes</button>
-                        <button type="button" class="btn btn-outline-primary" data-filtro="todos">Todos</button>
-                    </div>
-                <?php endif; ?>
+                <?php
+                $idRolVista = (int)($_SESSION['id_rol'] ?? 0);
+                $esAdminVista = in_array($idRolVista, [1, 10], true);
+                $modoInicialPacientes = (!$esAdminVista && ($validacionCargo ?? 0) == 1) ? 'mios' : 'todos';
+                ?>
+                <div class="btn-group btn-group-sm" id="filtroPacientes" data-modo="<?= $modoInicialPacientes ?>" role="group" aria-label="Filtro de pacientes">
+                    <button type="button" class="btn <?= $modoInicialPacientes === 'mios' ? 'btn-primary' : 'btn-outline-primary' ?>" data-filtro="mios">Mis pacientes</button>
+                    <button type="button" class="btn <?= $modoInicialPacientes === 'todos' ? 'btn-primary' : 'btn-outline-primary' ?>" data-filtro="todos">Todos</button>
+                </div>
             </div>
             <div class="scrollable table-responsive">
                 <table class="table table-striped examplePaciente hover-control-m">

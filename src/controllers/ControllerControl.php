@@ -288,7 +288,13 @@ function mostrarControlPacientesJS($datos)
 		$patologias = $sanetizar->sanitizeRecursive($modeloPatologia->mostrarPatologias());
 
 		// cero es administrador mas no doctor
-		if ($validacionCargo == 0) {
+		$idRol = (int)($_SESSION['id_rol'] ?? 0);
+		$esAdministrador = in_array($idRol, [1, 10], true);
+
+		// Administrador y Superadmin ven todos los controles, tengan o no
+		// especialidad. Antes, un admin con especialidad quedaba como doctor
+		// y solo veía los suyos (CM-23).
+		if ($esAdministrador || $validacionCargo == 0) {
 			$modeloControl->setCedula($cedula);
 			$respuestaP = $sanetizar->sanitizeRecursive($modeloControl->mostrarControlPacienteA());
 
