@@ -661,6 +661,22 @@ class ModeloDoctores extends ModelBase
         return $this->insertarAdmin();
     }
 
+    /**
+     * Indica si la cédula ya existe en personal.
+     * Se consulta antes de crear el usuario para no dejar huérfanos cuando la
+     * cédula está duplicada.
+     */
+    public function cedulaRegistrada(string $cedula): bool
+    {
+        $resultado = $this->validarCedula(['cedula' => $cedula]);
+
+        if (is_string($resultado)) {
+            throw new \RuntimeException('No se pudo verificar la cédula.');
+        }
+
+        return $resultado === 1;
+    }
+
     public function updateDoctor($idUsuario = null)
     {
         $this->validarSesion($idUsuario);

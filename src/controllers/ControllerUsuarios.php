@@ -554,6 +554,12 @@ function registrarAdmin()
         $modeloDoctores->setApellido($_POST["apellido"]);
         $modeloDoctores->setTelefono($_POST["telefono"]);
 
+        // La cédula se consulta antes de crear el usuario: si ya existe, no se
+        // inserta nada y no queda un usuario sin ficha de personal.
+        if ($modeloDoctores->cedulaRegistrada($_POST["cedula"])) {
+            throw new \InvalidArgumentException('La cédula ya está registrada.');
+        }
+
         $modeloUsuarios->setUsuario($_POST["usuario"]);
         $modeloUsuarios->setPassword($passwordEncrip);
         $modeloUsuarios->setCorreo($_POST["correo"]);
