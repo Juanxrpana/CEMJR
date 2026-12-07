@@ -46,7 +46,7 @@ class ControlValidacionTest extends TestCase
     {
         $modelo = new ModeloControl();
 
-        $this->assertInvalid(fn() => $modelo->setHistorial('Paciente refiere dolor leve ágil'));
+        $this->assertInvalid(fn() => $modelo->setHistorial('Paciente <script> dolor leve'));
     }
 
     public function testNotaOpcionalYLimiteDe40Caracteres(): void

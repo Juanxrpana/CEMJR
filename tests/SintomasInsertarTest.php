@@ -29,7 +29,7 @@ class SintomasInsertarTest extends TestCase
 
     public function testInsertarSintomas()
     {
-        $this->modelo->setNombre("Sintoma" . random_int(1000, 9999));
+        $this->modelo->setNombre("Sintoma" . substr(str_shuffle('ABCDEFGHIJKLMNOPQRSTUVWXYZ'), 0, 4));
         $resultado = $this->modelo->insertar();
         $this->idCreado = $this->ultimoIdGenerado('bd', 'sintomas', 'id_sintomas');
 
@@ -38,7 +38,7 @@ class SintomasInsertarTest extends TestCase
 
     public function testRechazaNombresDuplicados(): void
     {
-        $nombre = 'Duplicado' . random_int(1000, 9999);
+        $nombre = 'Duplicado' . substr(str_shuffle('ABCDEFGHIJKLMNOPQRSTUVWXYZ'), 0, 4);
         $this->modelo->setNombre($nombre);
         $resultado = $this->modelo->insertar();
         $this->assertSame('exito', $resultado[0]);

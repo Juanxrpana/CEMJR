@@ -146,6 +146,14 @@ class InventarioLotesTest extends TestCase
         $inicial = (int)$lote['cantidad_disponible'];
         $this->assertGreaterThanOrEqual(4, $inicial);
 
+        // Dejar el lote en 4 para que el segundo descuento de 4 no quepa y
+        // pruebe la guardia de stock, no solo el bloqueo.
+        $this->db->prepare(
+            'UPDATE bd.entrada_insumo SET cantidad_disponible = 4
+             WHERE id_entradaDeInsumo = :id'
+        )->execute(['id' => $idLote]);
+        $inicial = 4;
+
         $otra = (new Db())->connectionSistema();
         $this->assertNotSame($this->db, $otra, 'La prueba necesita dos conexiones distintas.');
 

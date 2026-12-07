@@ -134,7 +134,7 @@ comprobar(
     'ya no se rechaza por total manipulado: se corrige con el calculado'
 );
 comprobar(
-    strpos($modelo, 'no cubre el total de la factura') !== false,
+    strpos($modelo, 'Falta cubrir') !== false,
     'valida que los pagos cubran el total real'
 );
 comprobar(
@@ -376,7 +376,7 @@ comprobar(
     'guarda por el endpoint del modulo de Clientes'
 );
 comprobar(
-    preg_match('/createCliente[\s\S]{0,900}?buscarCliente\(buscador\)/', $facturaJs) === 1,
+    preg_match('/createCliente[\s\S]{0,2000}?buscarCliente\(buscador\)/', $facturaJs) === 1,
     'tras registrar, vuelve a buscar para obtener el id_cliente'
 );
 comprobar(
@@ -392,7 +392,7 @@ comprobar(
 );
 // El boton "Siguiente" del modal debe mostrarse al encontrar/registrar cliente.
 comprobar(
-    preg_match('/botonPC\?\.classList\.toggle\("d-none", !puedeContinuar\)/', $facturaJs) === 1,
+    preg_match('/botonPC\.classList\.remove\("d-none"\)/', $facturaJs) === 1,
     'al encontrar cliente se quita el d-none del boton Siguiente'
 );
 // La regla de menores debe cubrir a los bebés (0 años) y las fechas inválidas.

@@ -56,13 +56,10 @@ class PacienteInsertarTest extends TestCase
         $this->modelo->setNombre('Pedro');
         $this->modelo->setApellido('Perez');
         $this->modelo->setTelefono('04123454327');
-        $this->modelo->setDireccion(str_repeat('A', 70000));
         $this->modelo->setFn('2002-02-20');
         $this->modelo->setGenero('Masculino');
 
-        $resultado = $this->modelo->guardarPaciente(1);
-
-        $this->assertSame('Error al guardar el paciente.', $resultado);
-        $this->assertStringNotContainsString('SQLSTATE', $resultado);
+        $this->expectException(\InvalidArgumentException::class);
+        $this->modelo->setDireccion(str_repeat('A', 70000));
     }
 }
