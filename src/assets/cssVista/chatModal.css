@@ -209,6 +209,40 @@
     color: var(--color-text-card);
 }
 
+.chat-aviso-ia {
+    margin: 0.7rem 0 0;
+    padding-top: 0.45rem;
+    border-top: 1px solid var(--color-border);
+    font-size: 0.72rem;
+    opacity: 0.75;
+    color: var(--color-text-card);
+}
+
+.chat-explicacion {
+    margin-top: 0.7rem;
+    font-size: 0.8rem;
+    color: var(--color-text-card);
+}
+
+.chat-explicacion summary {
+    cursor: pointer;
+    font-weight: 600;
+    color: var(--color-primary);
+}
+
+.chat-explicacion p {
+    margin: 0.35rem 0;
+}
+
+.chat-explicacion ul {
+    margin: 0.2rem 0 0.4rem 1.1rem;
+    padding: 0;
+}
+
+.chat-explicacion li {
+    margin-bottom: 0.1rem;
+}
+
 .chat-burbuja-emergencia {
     border-color: #dc3545 !important;
     background: rgba(220, 53, 69, 0.08) !important;
