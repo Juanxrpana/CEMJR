@@ -13,8 +13,6 @@ const BASE = "";
 const ENDPOINT = `${BASE}/Chat/preguntar`;
 const CLAVE_SESION = "cem_chat_session_id";
 const CLAVE_HISTORIAL = "cem_chat_historial";
-const AVISO_IA_DEFAULT =
-    "Respuesta generada con asistencia de IA. No sustituye una consulta médica.";
 
 const $btnFlotante = document.getElementById("chatFlotante");
 const $modalEl = document.getElementById("chatModal");
@@ -47,18 +45,6 @@ if ($btnFlotante && $modalEl) {
             minute: "2-digit",
             hour12: false,
         });
-
-    const normalizarPregunta = (texto) =>
-        (texto || "")
-            .toString()
-            .toLowerCase()
-            .normalize("NFD")
-            .replace(/[\u0300-\u036f]/g, "")
-            .replace(/[^a-z0-9]+/g, " ")
-            .trim();
-
-    const numero = (valor, decimales = 2) =>
-        Number.isFinite(Number(valor)) ? Number(valor).toFixed(decimales) : "—";
 
     const scrollAbajo = () => {
         $mensajes.scrollTop = $mensajes.scrollHeight;
@@ -145,12 +131,7 @@ if ($btnFlotante && $modalEl) {
         let contenido = mdRender(resp.mensaje || "");
 
         const pregunta = resp.pregunta_activa || resp.pregunta_aclaratoria;
-        const preguntaNorm = normalizarPregunta(pregunta);
-        if (
-            pregunta &&
-            preguntaNorm &&
-            !normalizarPregunta(resp.mensaje).includes(preguntaNorm)
-        ) {
+        if (pregunta) {
             contenido += mdRender(pregunta);
         }
 
@@ -178,22 +159,6 @@ if ($btnFlotante && $modalEl) {
             contenido += listaSeccion("Pruebas que suelen indicarse", resp.pruebas_sugeridas);
             if (resp.recomendacion) {
                 contenido += `<p class="chat-recomendacion">${escaparHtml(resp.recomendacion)}</p>`;
-            }
-            if (resp.explicacion) {
-                const exp = resp.explicacion;
-                const componentes = Array.isArray(exp.componentes) ? exp.componentes : [];
-                const candidatos = Array.isArray(exp.candidatos) ? exp.candidatos : [];
-                contenido += `
-                    <details class="chat-explicacion">
-                        <summary>¿Cómo se calculó esta orientación?</summary>
-                        <p><strong>Confianza:</strong> ${numero(exp.confianza)} (${escaparHtml(exp.banda || "—")})</p>
-                        <p><strong>Regla:</strong> ${escaparHtml(exp.regla || "—")} · <strong>Dominio:</strong> ${escaparHtml(exp.dominio || "—")}</p>
-                        <p><strong>Evidencia:</strong> #${escaparHtml(String(exp.evidencia_id || "—"))} · hash ${escaparHtml((exp.respuesta_hash || "").slice(0, 12) || "—")}</p>
-                        ${exp.motivo_revision ? `<p><strong>Revisión:</strong> ${escaparHtml(exp.motivo_revision)}</p>` : ""}
-                        <p><strong>Componentes</strong></p>
-                        <ul>${componentes.map((c) => `<li>${escaparHtml(c.nombre || "")}: ${numero(c.valor)} (peso ${numero(c.peso)})</li>`).join("")}</ul>
-                        ${candidatos.length ? `<p><strong>Candidatos</strong></p><ul>${candidatos.map((c) => `<li>${escaparHtml(c.dominio || "")}: ${numero(c.score)}</li>`).join("")}</ul>` : ""}
-                    </details>`;
             }
         }
 
@@ -229,9 +194,9 @@ if ($btnFlotante && $modalEl) {
             contenido += `<p class="chat-observacion"><em>${escaparHtml(resp.observacion)}</em></p>`;
         }
 
-        const avisoIa = resp.aviso_ia || AVISO_IA_DEFAULT;
-        if (avisoIa) {
-            contenido += `<p class="chat-aviso-ia">${escaparHtml(avisoIa)}</p>`;
+        // 4.2: aviso de que la respuesta usa IA. FastAPI lo envía en `aviso_ia`.
+        if (resp.aviso_ia) {
+            contenido += `<p class="chat-aviso-ia">${escaparHtml(resp.aviso_ia)}</p>`;
         }
 
         const claseEmergencia =

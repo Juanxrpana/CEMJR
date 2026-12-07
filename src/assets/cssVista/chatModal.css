@@ -189,6 +189,16 @@
     color: var(--color-primary) !important;
 }
 
+.chat-aviso-ia {
+    margin-top: 0.55rem;
+    padding-top: 0.4rem;
+    border-top: 1px solid var(--color-border);
+    font-size: 0.72rem;
+    line-height: 1.35;
+    opacity: 0.75;
+    color: var(--color-text-card);
+}
+
 .chat-progreso {
     margin-top: 0.6rem;
     height: 8px;
