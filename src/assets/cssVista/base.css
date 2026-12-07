@@ -498,6 +498,23 @@ table.dataTable td.dtr-control {
     max-width: 100%;
 }
 
+/* El buscador de DataTables hereda fondo transparente; en Control Médico
+   quedaba invisible sobre el fondo de la tarjeta. */
+.dt-container .dt-search input.dt-input,
+.dataTables_wrapper .dt-search input.dt-input {
+    background-color: var(--color-bg-card) !important;
+    color: var(--color-text-card) !important;
+    border: 1px solid var(--color-primary, #387adf) !important;
+    border-radius: var(--radius-sm);
+    padding: 0.35rem 0.6rem;
+}
+
+.dt-container .dt-search input.dt-input::placeholder,
+.dataTables_wrapper .dt-search input.dt-input::placeholder {
+    color: var(--color-text-card) !important;
+    opacity: 0.65;
+}
+
 /* ── 7. Menú lateral y barra superior: touch targets ─────────────────────── */
 .sidenav a,
 .sidenav .nav-link {
