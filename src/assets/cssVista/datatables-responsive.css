@@ -94,11 +94,13 @@
         justify-content: center;
     }
 
-    /* Cada envoltura de botón ocupa sólo lo que mide el botón */
+    /* Cada acción ocupa la mitad: 2 botones por fila dentro de la celda */
     table.dataTable td .tdTBtn > div,
     table.dataTable th .tdTBtn > div {
-        width: auto !important;   /* anula col-12 / col-md-6 / col-lg-3 */
-        flex: 0 0 auto;
+        width: 50% !important;   /* anula col-12 / col-md-6 / col-lg-3 */
+        flex: 0 0 50%;
+        display: flex;
+        justify-content: center;
     }
 
     /* Los botones se aprietan un poco y comparten el espacio */

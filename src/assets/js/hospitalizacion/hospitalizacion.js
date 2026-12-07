@@ -836,7 +836,7 @@ const readHosp = async () => {
       render: function (data, type, row) {
         return `
                         <div class="d-flex flex-wrap col-12 tdTBtn">
-                            <div class="col-12 col-md-6 col-lg-3">
+                            <div class="col-6">
                                 <button class=" btn btn-tabla mb-1 me-1 informacionH"
                                     data-bs-toggle="offcanvas"
                                     data-bs-target="#offcanvas-mostrarH"
@@ -848,7 +848,7 @@ const readHosp = async () => {
                                     </svg>
                                 </button>
                             </div>
-                            <div class="col-12 col-md-6 col-lg-3">
+                            <div class="col-6">
 
                                 <!-- btn modal editar hospitalización -->
                                 <button class="${urlActual.includes("hospitalizacionesRealizadas") ? "d-none" : ""} btn btn-tabla mb-1 editarH me-1" data-bs-toggle="modal"
@@ -861,7 +861,7 @@ const readHosp = async () => {
                                     </svg>
                                 </button>
                             </div>
-                            <div class="col-12 col-md-6 col-lg-3">
+                            <div class="col-6">
                                 <button class="${urlActual.includes("hospitalizacionesRealizadas") ? "d-none" : ""} btn btn-tabla mb-1 me-1 btn-eliminar" data-index="${row.id_hospitalizacion}">
                                     <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" class="bi bi-trash3-fill" viewBox="0 0 16 16">
                                         <path
@@ -869,7 +869,7 @@ const readHosp = async () => {
                                     </svg>
                                 </button>
                             </div>
-                            <div class="col-12 col-md-6 col-lg-3">
+                            <div class="col-6">
                                 <a href="#" class="${urlActual.includes("hospitalizacionesRealizadas") ? "d-none" : ""} btn btn-tabla mb-1 me-1 text-white btnFH" data-bs-toggle="modal" data-bs-target="#modalEnvioFacturaHospitalizacion"  id="" title=""
                                     data-id-hospitalizacion="${row.id_hospitalizacion}">
                                     <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" class="bi bi-check2-circle" viewBox="0 0 16 16">
@@ -878,7 +878,7 @@ const readHosp = async () => {
                                     </svg>
                                 </a>
                             </div>
-                            <div>
+                            <div class="d-none">
                                 <input type="hidden" name="" id="fechaInicio${row.id_hospitalizacion}" value="${row.fecha_hora_inicio}">
                                 <input class="precioHo" type="hidden" name="" value="${row.precio_horas}">
                                 <input class="idC" type="hidden" name="" value="${row.id_control}">

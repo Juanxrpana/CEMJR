@@ -191,12 +191,12 @@ class ModeloHospitalizacion extends ModelBase
             'estadoHosp' => $estadoHosp
         ];
 
+        // Debe contar exactamente lo mismo que lista selectsH(). Antes se
+        // añadía "estado_usuario = 'ACT'" y, si el doctor estaba inactivo,
+        // DataTables recibía 0 registros aunque mostrara la fila; eso rompía
+        // la tabla (la primera celda quedaba con colspan).
         $sql = "SELECT COUNT(*) as total FROM view_paciente_hospitalizado 
             WHERE estado_hospitalizacion = :estadoHosp";
-
-        if ($estadoHosp === 'Pendiente') {
-            $sql .= " AND estado_usuario = 'ACT' ";
-        }
 
         if (!empty($buscar)) {
             $sql .= " AND (cedula LIKE :buscar OR nombre LIKE :buscar OR apellido LIKE :buscar)";
