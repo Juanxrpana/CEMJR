@@ -1,5 +1,5 @@
 Options All -Indexes
-<FilesMatch "(^\.env$|^\.env\..*$|\.sql$|^composer\.(json|lock)$|^phpunit\.xml$|^\.gitignore$)">
+<FilesMatch "(^\.env$|^\.env\..*$|\.sql$|^composer\.(json|lock)$|^phpunit\.xml$|^\.gitignore$|^README\.md$|\.(key|pem)$)">
     Require all denied
 </FilesMatch>
 RewriteEngine On
@@ -12,6 +12,12 @@ RewriteRule ^src/(controllers|modelos)/.*\.php$ - [F,L]
 #*/Bloqueo de acceso a archivos y carpetas sensibles ya que no se de quien es la ip que apareció en el log/*
 RewriteRule ^\.git(/|$) - [F,L]
 RewriteRule ^database(/|$) - [F,L]
+
+# Carpetas internas: no se sirven directamente por HTTP.
+RewriteRule ^src/config/(keys|backups)(/|$) - [F,L]
+RewriteRule ^tests(/|$) - [F,L]
+RewriteRule ^vendor(/|$) - [F,L]
+RewriteRule ^docs(/|$) - [F,L]
 
 
 # Redirige todo excepto archivos y carpetas existentes
@@ -44,3 +50,6 @@ Header always set X-Download-Options "noopen"
 
 # Política básica de seguridad de contenido
 Header set Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' https://www.google.com https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; img-src 'self' data: blob:; font-src 'self' https://cdn.jsdelivr.net; connect-src 'self' https://ve.dolarapi.com ws://localhost:8080 http://localhost:8080;"
+
+# HSTS: activar solo cuando el certificado web coincida con cemjr.duckdns.org.
+# Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
