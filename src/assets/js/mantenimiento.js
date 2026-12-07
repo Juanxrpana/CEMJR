@@ -14,6 +14,8 @@ addEventListener("DOMContentLoaded", function () {
     document.getElementById("modalBaseDatos"),
   );
   const modalVerif = new bootstrap.Modal(document.getElementById("Verificar"));
+  // Archivo del VPS que se descargará después de verificar la contraseña.
+  let archivoDescargaFila = "";
 
   const escapeHtml = (text) =>
     String(text ?? "").replace(
@@ -72,19 +74,44 @@ addEventListener("DOMContentLoaded", function () {
           ? " · <span class='text-success'>SHA-256</span>"
           : "";
 
+        // El respaldo "vps" está en el servidor: se puede descargar al PC.
+        // Los de nube/importados ya están fuera del VPS o en el equipo.
+        const botonDescargar =
+          origen === "vps"
+            ? `<button data-archivo="${escapeHtml(archivo)}"
+                  class="descargarRespaldos seleccionar rounded-5 p-2 btn btn-secondary btnrestablecer"
+                  type="button">Descargar</button>`
+            : "";
+
         return `<tr>
               <td>
                 <strong>${escapeHtml(nombreAmigable(nombre))}</strong>
                 <div class="small text-muted">${escapeHtml(item.fecha || "")} · ${formatearTamano(item.tamano)}${checksum}</div>
               </td>
               <td>
-                <button data-origen="${origen}" data-archivo="${escapeHtml(archivo)}"
-                  class="restaurarBDatos seleccionar rounded-5 p-2 btn btn-modals btnrestablecer"
-                  type="button">Restaurar</button>
+                <div class="d-flex flex-wrap gap-2">
+                  ${botonDescargar}
+                  <button data-origen="${origen}" data-archivo="${escapeHtml(archivo)}"
+                    class="restaurarBDatos seleccionar rounded-5 p-2 btn btn-modals btnrestablecer"
+                    type="button">Restaurar</button>
+                </div>
               </td>
             </tr>`;
       })
       .join("");
+
+    tbody.querySelectorAll(".descargarRespaldos").forEach((boton) => {
+      boton.addEventListener("click", function () {
+        archivoDescargaFila = this.getAttribute("data-archivo") || "";
+        if (!archivoDescargaFila) return;
+
+        modalBaseDatos.hide();
+        clearStyleVInputs();
+        formularioVU.reset();
+        modalV.setAttribute("data-verific", "descargarFila");
+        modalVerif.show();
+      });
+    });
 
     tbody.querySelectorAll(".restaurarBDatos").forEach((boton) => {
       boton.addEventListener("click", function () {
@@ -404,6 +431,26 @@ addEventListener("DOMContentLoaded", function () {
       }
       if (verificar === "restaurar") {
         resultado = await VerificacionUsuario("modalRestablecerBD");
+      }
+      if (verificar === "descargarFila") {
+        resultado = await VerificacionUsuario("soloVerificar");
+
+        if (resultado && archivoDescargaFila) {
+          const token =
+            document
+              .querySelector('meta[name="csrf-token"]')
+              ?.getAttribute("content") || "";
+          const href =
+            url +
+            "/descargarRespaldo/" +
+            encodeURIComponent(archivoDescargaFila) +
+            "?token=" +
+            encodeURIComponent(token);
+
+          modalVerif.hide();
+          descargarArchivo(href, archivoDescargaFila);
+          archivoDescargaFila = "";
+        }
       }
 
       if (resultado) {
