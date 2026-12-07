@@ -347,7 +347,7 @@ class ModeloUsuarios extends ModelBase
             $nombreImagen = is_array($imagenU) && !empty($imagenU['name'])
                 ? basename($imagenU['name'])
                 : 'imagen-generica.svg';
-            $this->setSQL('INSERT INTO usuario (id_usuario, id_rol, imagen, usuario, correo, password, estado,token_session) VALUES (NULL, :id_rol, :imagen, :usuario, :correo, :password, "ACT", NULL)');
+            $this->setSQL('INSERT INTO usuario (id_rol, imagen, usuario, correo, password, estado) VALUES (:id_rol, :imagen, :usuario, :correo, :password, "ACT")');
             $idUsuarioNuevo = $this->create([
                 'imagen' => $nombreImagen,
                 'usuario' => $this->getUsuario(),

@@ -41,6 +41,9 @@ const id_usuario = document.getElementById("id_usuario");
 const usurioHiddenPass = document.getElementById("usurioHiddenPass");
 const btnEliminar = document.getElementById("btnEliminar");
 const formAgregarAdmin = document.getElementById("formAgregarAdmin");
+const modalAgregarAdmin = formAgregarAdmin
+  ? new bootstrap.Modal(formAgregarAdmin)
+  : null;
 const id_rol_global = document.getElementById("id_rol_global").value;
 const modalInfoBootsEl = document.getElementById("modal-exampleMostrar");
 const modalInfoBoots = modalInfoBootsEl
@@ -255,6 +258,7 @@ const createUser = async (form) => {
     console.log(result);
     if (result.ok) {
       alertSuccess(result.message);
+      modalAgregarAdmin.hide();
       readUser();
     } else throw new Error(`${result.error}`);
   } catch (error) {

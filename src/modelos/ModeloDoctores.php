@@ -651,6 +651,15 @@ class ModeloDoctores extends ModelBase
     public function registrarAdmin($idUsuario = null)
     {
         $this->validarSesion($idUsuario);
+        $this->validarDatosAdmin();
+        if (!is_int($this->id_usuario) || $this->id_usuario <= 0) {
+            throw new \InvalidArgumentException('El ID del usuario debe ser un número entero positivo.');
+        }
+        return $this->insertarAdmin();
+    }
+
+    public function validarDatosAdmin(): void
+    {
         $this->validarCamposObligatorios([
             $this->cedula,
             $this->nombre,
@@ -658,7 +667,6 @@ class ModeloDoctores extends ModelBase
             $this->telefono,
             $this->nacionalidad,
         ], ' al registrar un administrador');
-        return $this->insertarAdmin();
     }
 
     /**
