@@ -553,6 +553,7 @@ function registrarAdmin()
         $modeloDoctores->setNombre($_POST["nombre"]);
         $modeloDoctores->setApellido($_POST["apellido"]);
         $modeloDoctores->setTelefono($_POST["telefono"]);
+        $modeloDoctores->validarDatosAdmin();
 
         // La cédula se consulta antes de crear el usuario: si ya existe, no se
         // inserta nada y no queda un usuario sin ficha de personal.
@@ -576,15 +577,20 @@ function registrarAdmin()
         // agregarUsuario() devuelve el mensaje de error si el INSERT falla.
         // Antes ese texto se pasaba a setIdUsuario() y se mostraba como
         // "El ID del usuario debe ser un número entero positivo".
-        if (is_string($id_usuario) || !ctype_digit((string)$id_usuario) || (int)$id_usuario <= 0) {
+        $idValido = is_int($id_usuario)
+            ? $id_usuario > 0
+            : is_string($id_usuario)
+                && ctype_digit($id_usuario)
+                && filter_var($id_usuario, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) !== false;
+        if (!$idValido) {
             throw new \InvalidArgumentException(
-                is_string($id_usuario) && $id_usuario !== ''
+                is_string($id_usuario) && !ctype_digit($id_usuario)
                     ? $id_usuario
                     : 'No se pudo crear el usuario.'
             );
         }
 
-        $modeloDoctores->setIdUsuario($id_usuario);
+        $modeloDoctores->setIdUsuario((int)$id_usuario);
         $insercion = $modeloDoctores->registrarAdmin();
 
         if (is_string($insercion)) {
