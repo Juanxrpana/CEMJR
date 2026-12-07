@@ -41,6 +41,11 @@ sudo cp "$config_file" "$backup_file"
 if grep -Eiq '^[[:space:]]*log[-_]bin[[:space:]]*=' "$config_file"; then
     echo "Ya existe una configuracion log-bin. No se duplicaron parametros."
 else
+    if grep -Eiq '^[[:space:]]*skip[-_]log[-_]bin' "$config_file"; then
+        echo "ATENCION: existe 'skip-log-bin' en la configuracion y anula log-bin." >&2
+        echo "Quite o comente esa linea antes de continuar." >&2
+        exit 1
+    fi
     # server-id: obligatorio para binlog (un solo servidor => 1).
     # binlog_format=ROW: permite recuperar filas exactas.
     # sync_binlog=1: cada transaccion confirmada se escribe al binlog.
