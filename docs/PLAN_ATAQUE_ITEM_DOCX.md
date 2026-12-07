@@ -63,7 +63,7 @@
 ### Lote 1 — Evidencia de VPS (medio día)
 1. `VPS-BACKUP` → restaurar y registrar.
 
-> `CM-05` quedó verificado: 016 aplicada, 017 ejecutada y control 92 con patologías. `DB-DEPLOY` sigue pendiente por el dump y el test de esquema.
+> `CM-05` quedó verificado: 016 aplicada, 017 ejecutada y control 92 con patologías. `DB-DEPLOY` sigue pendiente por el dump, el test de esquema y la alineación de `slot_activo`.
 
 ### Lote 2 — VPS-1.4 (riesgo aceptado, sin acción)
 `VPS-1.4` se mantiene como está: no se revoca DDL ni se saca la restauración web. Queda registrado en riesgos aceptados con revisión el 2027-03-07.

@@ -31,7 +31,7 @@
 | **API-1.4 / SEC-08** | P0 | API móvil / login | Abierto | Pendiente | Rate limit evade con `X-Forwarded-For`; contador no atómico; no hay bloqueo por cuenta | Usar `REMOTE_ADDR` o proxy allowlisted; contador atómico en BD; columnas de intentos y bloqueo por usuario. Probar 65 concurrentes y N fallos por cuenta |
 | **SEC-04** | P0 | Usuarios / roles | En código | Pendiente | Falta prueba HTTP funcional en VPS | Ejecutar en VPS el caso Administrador→Superadmin y Superadmin→Superadmin; adjuntar 403/200 |
 | **VPS-BACKUP** | P0 | VPS / continuidad | Abierto | Pendiente | El responsable reporta que las restauraciones funcionaron, pero no hay log adjunto con fecha, archivo y resultado; los ZIP viejos no tienen `.sha256` | Registrar la restauración real con fecha, archivo y resultado (o repetirla en `bd_restore_test` si no hay log). Generar los `.sha256` que falten y confirmar `sha256sum -c` |
-| **DB-DEPLOY** | P0 | BD / migraciones | Abierto | Pendiente | La migración `016_patologia_por_control.sql` no está en `schema_migrations`, ni en `database/bd.sql`, ni en el test de esquema; las notas de despliegue solo mencionan la 009 | Aplicar 016 en el VPS, registrarla en `schema_migrations`, añadirla al dump y al test, y verificar la secuencia `009 → 016` con `SELECT * FROM schema_migrations` |
+| **DB-DEPLOY** | P0 | BD / migraciones | Abierto | Pendiente | La 016 ya está aplicada y registrada, pero falta en `database/bd.sql` y en el test de esquema. Además, el dump y la 011 no reflejan el diseño real de `slot_activo` del VPS (`varchar` generado + único) | Regenerar `bd.sql` desde el VPS, actualizar el test de esquema y alinear la 011/dump al diseño de `slot_activo`; verificar `009 → 017` |
 
 ## P1
 
