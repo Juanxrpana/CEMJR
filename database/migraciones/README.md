@@ -38,6 +38,14 @@ inconsistentes. Haz un respaldo antes:
 | 014 | `014_hospitalizacion_decimal.sql` | Cambia `hospitalizacion.total`, `total_MoEx`, `precio_horas` y `precio_horas_MoEx` a `DECIMAL(12,2)`. Es idempotente. |
 | 015 | `015_schema_migrations.sql` | Crea la tabla `schema_migrations` y registra las migraciones 002–015. Es un registro informativo; no sustituye un runner. |
 | 016 | `016_patologia_por_control.sql` | Agrega `patologiadepaciente.id_control`, vincula las patologías existentes con el control del mismo paciente y fecha, reemplaza el índice único por día y crea el índice único por control/patología. |
+| 017 | `017_backfill_patologia_control.sql` | Corrige el backfill de la 016 en bases que ya la aplicaron: compara `DATE(fecha_control)` con `DATE(fecha_registro)` y solo rellena filas con `id_control IS NULL`. Es idempotente. |
+
+## Notas sobre 016 y 017
+
+- La 016 original comparaba `c.fecha_control = DATE(pdp.fecha_registro)`. Como `fecha_control` es `DATETIME`, solo asociaba controles a las `00:00:00` y dejaba la mayoría de las patologías históricas en `NULL`.
+- La 016 quedó corregida el 2026-12-07 para usar `DATE(c.fecha_control) = DATE(pdp.fecha_registro)`. Aplica a instalaciones nuevas.
+- La 017 es para bases que ya aplicaron la 016 con el bug: vuelve a intentar el backfill solo en filas con `id_control IS NULL`. Es idempotente.
+- Si hay varios controles del mismo paciente el mismo día, ambas asignan al de mayor `id_control`. Las patologías sin control ese día quedan en `NULL`.
 
 ## Notas sobre 012–015
 

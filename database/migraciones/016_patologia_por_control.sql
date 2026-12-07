@@ -10,12 +10,14 @@ ALTER TABLE `patologiadepaciente`
 
 -- Intenta recuperar el control historico usando paciente y fecha.
 -- Cuando hay varios controles el mismo dia, conserva el mas reciente.
+-- Corregido 2026-12-07: fecha_control es DATETIME; comparar contra DATE()
+-- directo solo coincidia con controles a las 00:00:00.
 UPDATE `patologiadepaciente` pdp
 SET pdp.`id_control` = (
     SELECT c.`id_control`
     FROM `control` c
     WHERE c.`id_paciente` = pdp.`id_paciente`
-      AND c.`fecha_control` = DATE(pdp.`fecha_registro`)
+      AND DATE(c.`fecha_control`) = DATE(pdp.`fecha_registro`)
     ORDER BY c.`id_control` DESC
     LIMIT 1
 )
@@ -28,3 +30,6 @@ ALTER TABLE `patologiadepaciente`
     ON DELETE CASCADE ON UPDATE CASCADE,
   ADD UNIQUE KEY `uq_patologia_control`
     (`id_control`, `id_patologia`);
+
+INSERT IGNORE INTO `schema_migrations` (`migracion`, `nota`)
+VALUES ('016_patologia_por_control.sql', 'Patologías asociadas al control clínico');

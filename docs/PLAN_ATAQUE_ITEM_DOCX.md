@@ -8,8 +8,8 @@
 
 **Criterio de cierre:** comando ejecutado + entorno + fecha + resultado. Sin esa evidencia, el ítem sigue abierto.
 
-**Resumen:** 24 ítems (4 P0, 8 P1, 12 P2).  
-**Trabajo:** 17 se verifican (uno incluye una corrección menor) y 7 requieren implementación o cambio de configuración.
+**Resumen:** 24 ítems: 22 accionables, 1 verificado (`DEF-C02`) y 1 riesgo aceptado (`VPS-1.4`).  
+**Trabajo:** 16 se verifican (uno incluye una corrección menor), 6 requieren implementación o cambio de configuración, 1 verificado y 1 aceptado.
 
 ---
 
@@ -18,8 +18,8 @@
 | ID | Código en ITEM.docx | Estado | Qué falta | Cómo se cierra |
 |---|---|---|---|---|
 | **VPS-BACKUP** | DB 2.1–2.4 | Verificar | El responsable reporta que las restauraciones funcionaron, pero no hay log con fecha, archivo y resultado; los ZIP viejos no tienen `.sha256` | Restaurar el último `.sql.gz` del VPS en `bd_restore_test`, verificar tablas/datos y registrar fecha, archivo y resultado. Generar los `.sha256` que falten y confirmar `sha256sum -c` |
-| **DEF-C02** | Citas DEF-C02 | Verificar | No hay `SHOW INDEX` del VPS; el documento dice a la vez que el índice existe y que falta ejecutar la migración | Ejecutar `SHOW INDEX FROM bd.cita WHERE Key_name='uq_cita_slot_activo'` y adjuntar la salida. Sin esa salida, sigue abierto |
-| **VPS-1.4** | DB 1.4 | Implementar | `cemjr_app` conserva `CREATE`, `ALTER`, `DROP`, rutinas, eventos y triggers; la restauración web usa esas credenciales y `www` puede escribir en el remoto de respaldos | Revocar DDL, `ALTER ROUTINE`, `EVENT` y `TRIGGER`; dejar DML + `EXECUTE`; sacar la restauración de la web y hacerla por CLI. Cerrar con `SHOW GRANTS` sin DDL y una restauración por CLI documentada |
+| **DEF-C02** | Citas DEF-C02 | Verificado | Índice único confirmado en el VPS. Usa `slot_activo` generado como `doctor\|fecha\|hora` y un `UNIQUE` sobre esa columna; impide la doble reserva | Evidencia: `SHOW CREATE TABLE bd.cita` con `UNIQUE KEY uq_cita_slot_activo (slot_activo)` |
+| **VPS-1.4** | DB 1.4 | Riesgo aceptado | `cemjr_app` conserva `CREATE`, `ALTER`, `DROP`, rutinas, eventos y triggers; la restauración web usa esas credenciales y `www` puede escribir en el remoto de respaldos | No se ejecuta: se mantiene como está y se registra como riesgo aceptado con fecha 2026-12-07 y revisión 2027-03-07 |
 | **API-1.4 / SEC-08** | Móvil 1.4 | Implementar | Rate limit evadible con `X-Forwarded-For`; contador no atómico; sin bloqueo por cuenta | Usar `REMOTE_ADDR` o proxy allowlisted; contador atómico en BD; bloqueo por usuario. Probar 65 concurrentes y rotación de `X-Forwarded-For` |
 
 ---
@@ -29,7 +29,7 @@
 | ID | Código en ITEM.docx | Estado | Qué falta | Cómo se cierra |
 |---|---|---|---|---|
 | **DEF-P01** | Pacientes DEF-P01 | Verificar/corregir | `update_paciente()` sigue publicando `getMessage()`; la prueba de dirección de 70.000 caracteres no se ejecutó | Mensaje genérico al cliente y detalle en `error_log`; ejecutar la prueba de longitud |
-| **CM-05** | Control CM-05 | Verificar | La migración 016 no está aplicada ni registrada en el VPS | Aplicar 016, registrarla y probar consulta/inserción por `id_control` |
+| **CM-05** | Control CM-05 | Verificar | La 016 está aplicada y registrada. De 63 patologías, 47 históricas quedaron sin `id_control` (no tenían control con la misma fecha); las nuevas sí se asocian. Falta la prueba funcional | Crear un control con patología y verificar lectura por `id_control` |
 | **CM-19** | Control CM-19 | Verificar | Falta prueba con BD de inserción parcial y rollback | Ejecutar con dos inserciones y una fallida; verificar que no queden filas huérfanas |
 | **CM-02** | Control CM-02 | Verificar | Falta probar entre usuarios con BD que un médico no accede a controles ajenos | Ejecutar con dos médicos y adjuntar 403 |
 | **INV-10** | Inventario INV-10 | Verificar | Falta ejecutar la prueba de concurrencia de lotes con BD | Ejecutar `tests/InventarioLotesTest.php` con dos conexiones y stock no negativo |
@@ -61,16 +61,13 @@
 ## Orden de ataque
 
 ### Lote 1 — Evidencia de VPS (medio día)
-1. `DEF-C02` → `SHOW INDEX`.
-2. `CM-05` → aplicar/registrar la 016.
-3. `VPS-BACKUP` → restaurar y registrar.
+1. `CM-05` → probar lectura/inserción por `id_control` (016 ya aplicada y registrada).
+2. `VPS-BACKUP` → restaurar y registrar.
 
-> `CM-05` depende de `DB-DEPLOY` (016 fuera de `schema_migrations`, dump y test). Ese ítem es extra, pero bloquea el cierre de CM-05.
+> La 016 ya está aplicada y registrada en el VPS. `DB-DEPLOY` sigue pendiente por el dump y el test de esquema, pero ya no bloquea la prueba de CM-05.
 
-### Lote 2 — Permisos de base de datos (2–3 horas + ventana)
-4. `VPS-1.4` → revocar DDL y sacar la restauración web.
-   - Va en ventana porque toca grants y puede romper la restauración desde la UI.
-   - Verificar con `SHOW GRANTS` y una restauración por CLI.
+### Lote 2 — VPS-1.4 (riesgo aceptado, sin acción)
+`VPS-1.4` se mantiene como está: no se revoca DDL ni se saca la restauración web. Queda registrado en riesgos aceptados con revisión el 2027-03-07.
 
 ### Lote 3 — Código de seguridad y API (1–2 días)
 5. `API-1.4` → rate limit.

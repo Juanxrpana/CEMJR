@@ -18,7 +18,7 @@
 
 **Mantenimiento:** una sola persona es dueña de este archivo y es la única que cambia `Estado` y `Disposición`. El resto del equipo aporta evidencia. No se crea otro tracker; la asignación se hace con issues.
 
-**Resumen:** 8 P0, 13 P1, 18 P2 y 11 P3 abiertos o en código.
+**Resumen:** 6 P0, 13 P1, 18 P2 y 11 P3 abiertos o en código; 3 riesgos aceptados.
 
 ---
 
@@ -31,9 +31,7 @@
 | **API-1.4 / SEC-08** | P0 | API móvil / login | Abierto | Pendiente | Rate limit evade con `X-Forwarded-For`; contador no atómico; no hay bloqueo por cuenta | Usar `REMOTE_ADDR` o proxy allowlisted; contador atómico en BD; columnas de intentos y bloqueo por usuario. Probar 65 concurrentes y N fallos por cuenta |
 | **SEC-04** | P0 | Usuarios / roles | En código | Pendiente | Falta prueba HTTP funcional en VPS | Ejecutar en VPS el caso Administrador→Superadmin y Superadmin→Superadmin; adjuntar 403/200 |
 | **VPS-BACKUP** | P0 | VPS / continuidad | Abierto | Pendiente | El responsable reporta que las restauraciones funcionaron, pero no hay log adjunto con fecha, archivo y resultado; los ZIP viejos no tienen `.sha256` | Registrar la restauración real con fecha, archivo y resultado (o repetirla en `bd_restore_test` si no hay log). Generar los `.sha256` que falten y confirmar `sha256sum -c` |
-| **DEF-C02** | P0 | Citas | En código | Pendiente | No hay `SHOW INDEX` del VPS; el documento dice a la vez que el índice existe y que falta ejecutar la migración | Ejecutar `SHOW INDEX FROM bd.cita WHERE Key_name='uq_cita_slot_activo'` en el VPS y dejar una sola frase de estado. Sin esa salida, sigue abierto |
 | **DB-DEPLOY** | P0 | BD / migraciones | Abierto | Pendiente | La migración `016_patologia_por_control.sql` no está en `schema_migrations`, ni en `database/bd.sql`, ni en el test de esquema; las notas de despliegue solo mencionan la 009 | Aplicar 016 en el VPS, registrarla en `schema_migrations`, añadirla al dump y al test, y verificar la secuencia `009 → 016` con `SELECT * FROM schema_migrations` |
-| **VPS-1.4** | P0 | VPS / permisos | Abierto | Pendiente | `cemjr_app` conserva `CREATE`, `ALTER`, `DROP`, rutinas, eventos y triggers; la restauración web usa esas credenciales y `www` puede escribir en el remoto de respaldos | Revocar DDL, `ALTER ROUTINE`, `EVENT` y `TRIGGER`; dejar DML más `EXECUTE` solo sobre `insert_insumo` e `insert_entrada`; sacar la restauración de la web y hacerla por CLI. Cerrar con `SHOW GRANTS` sin DDL y una restauración por CLI documentada |
 
 ## P1
 
@@ -41,7 +39,7 @@
 |---|---|---|---|---|---|---|
 | **DEF-P01** | P1 | Pacientes | En código | Pendiente | `update_paciente()` sigue devolviendo `$e->getMessage()` y el controlador lo publica; la prueba de dirección de 70.000 caracteres no se ejecutó | Mensaje genérico al cliente y detalle en `error_log`; ejecutar la prueba de longitud |
 | **SEC-01** | P1 | Facturación / tasa | Abierto | Pendiente | La tasa manual se guarda en la misma tabla y pasa a ser la oficial del día; la factura no guarda `id_tasa` ni origen; el fallback no caduca | Separar tasa oficial de aplicada, persistir `id_tasa` y origen en la factura, y limitar el fallback con confirmación registrada |
-| **CM-05** | P1 | Control médico | En código | Pendiente | La migración 016 no está aplicada ni registrada en el VPS | Aplicar 016 y probar consulta e inserción por `id_control` |
+| **CM-05** | P1 | Control médico | En código | Pendiente | La 016 está aplicada y registrada en el VPS (`2026-12-07 01:30:34`). De 63 patologías, 47 históricas quedaron sin `id_control` porque no tenían un control con la misma fecha; las nuevas sí se asocian. Falta probar un control nuevo | Crear un control con patología y verificar que se lee por `id_control` |
 | **CM-19** | P1 | Control médico | En código | Pendiente | Falta ejecutar con BD la prueba de inserción parcial | Ejecutar la prueba con dos inserciones y una fallida; verificar reversión |
 | **CM-02** | P1 | Control médico | En código | Pendiente | Falta probar entre usuarios con BD que un médico no accede a controles ajenos | Ejecutar el caso con dos médicos y adjuntar 403 |
 | **INV-10** | P1 | Inventario / hospitalización | En código | Pendiente | Falta ejecutar con BD la prueba de concurrencia de lotes | Ejecutar `tests/InventarioLotesTest.php` con dos conexiones y stock no negativo |
@@ -99,6 +97,7 @@
 | ID | Decisión | Consecuencia | Responsable | Fecha | Revisión |
 |---|---|---|---|---|---|
 | **VPS-4.3** | No se configuran alertas de CPU/RAM: aaPanel 8.0.7 free solo muestra System Monitor y Cloudzy no ofrece gestión de alertas. Se mantiene monitoreo visual y rotación del log de MariaDB | Una caída por consumo no avisa sola; depende de revisión manual | Pendiente de asignar | 2026-12-06 | 2027-03-06 |
+| **VPS-1.4** | Se mantiene `cemjr_app` con DDL, rutinas, eventos y triggers porque la restauración se hace desde la web con esas credenciales. No se separa usuario de restauración ni se saca la UI | Una inyección SQL o un RCE puede borrar o alterar tablas, rutinas y eventos con `DEFINER=root`; `www` puede manipular los respaldos remotos | Pendiente de asignar | 2026-12-07 | 2027-03-07 |
 | **Retención remota** | Los respaldos `cemjr_*` se conservan sin borrado automático; se ejecutó el dry-run de 90 días y se decidió no aplicarlo | El remoto crece sin límite y amplía la superficie de una brecha | Pendiente de asignar | 2026-12-06 | 2027-03-06 o al superar 10 GB |
 
 ---

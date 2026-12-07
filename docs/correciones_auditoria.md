@@ -711,11 +711,11 @@ Si más adelante se quiere una alerta real, ya existe `src/config/Mailer.php` y 
 
 ## VPS-1.4 — Permisos de `cemjr_app`
 
-**Estado:** riesgo aceptado.
+**Estado:** riesgo aceptado (ratificado el 2026-12-07).
 
-El 2026-12-06 se decidió mantener un solo usuario de base de datos. `cemjr_app` conserva `CREATE`, `DROP`, `ALTER`, `EVENT` y `TRIGGER` porque el módulo de respaldo/restauración usa esas credenciales. `root` queda reservado para restauración manual. No se separa `cemjr_backup`.
+El 2026-12-06 se decidió mantener un solo usuario de base de datos. `cemjr_app` conserva `CREATE`, `DROP`, `ALTER`, `EVENT` y `TRIGGER` porque el módulo de respaldo/restauración usa esas credenciales. `root` queda reservado para restauración manual. No se separa `cemjr_backup` y la restauración se mantiene desde la web.
 
-Consecuencia: el hallazgo no se cierra técnicamente; queda documentado como riesgo aceptado por el responsable.
+Consecuencia: el hallazgo no se cierra técnicamente. Una inyección SQL o un RCE en PHP puede borrar o alterar tablas, rutinas y eventos con `DEFINER=root`, y `www` puede manipular los respaldos remotos. Responsable: pendiente de asignar. Revisión: 2027-03-07.
 
 ---
 
