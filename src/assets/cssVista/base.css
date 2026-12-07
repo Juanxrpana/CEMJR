@@ -228,6 +228,16 @@ textarea {
     flex: 1 1 auto;
 }
 
+/* Nacionalidad (V/E): ancho fijo; antes el select crecía y ocupaba todo el grupo */
+.input-group select[name="nacionalidad"] {
+    flex: 0 0 auto;
+    width: 7ch;
+    min-width: 6ch;
+    max-width: 9ch;
+    padding-left: 0.4rem;
+    padding-right: 1.2rem;
+}
+
 /* Checkbox/radio con área de toque real */
 .form-check-input {
     width: 1.25em;

@@ -657,7 +657,6 @@ class ModeloDoctores extends ModelBase
             $this->apellido,
             $this->telefono,
             $this->nacionalidad,
-            $this->idEspecialidad,
         ], ' al registrar un administrador');
         return $this->insertarAdmin();
     }

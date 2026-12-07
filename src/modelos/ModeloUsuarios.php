@@ -432,6 +432,21 @@ class ModeloUsuarios extends ModelBase
         return $this->eliminacionLogica();
     }
 
+    /**
+     * Borra físicamente un usuario recién creado cuando falla el alta de su
+     * ficha de personal. Evita dejar usuarios huérfanos que bloqueen el nombre
+     * de usuario por el UNIQUE.
+     */
+    public function eliminarUsuarioNuevo(int $idUsuario): bool
+    {
+        if ($idUsuario <= 0) {
+            return false;
+        }
+
+        $this->setSQL('DELETE FROM segurity.usuario WHERE id_usuario = :id_usuario');
+        return $this->delete(['id_usuario' => $idUsuario]);
+    }
+
     public function agregarUsuario($idUsuario = null)
     {
         $this->validarSesion($idUsuario);

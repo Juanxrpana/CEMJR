@@ -546,6 +546,14 @@ function registrarAdmin()
             $archivoImagen['name'] = bin2hex(random_bytes(16)) . '.' . $extensionImagen;
         }
 
+        // Validar la ficha de personal antes de crear el usuario, para no
+        // dejar usuarios huérfanos si un dato es inválido.
+        $modeloDoctores->setNacionalidad($_POST["nacionalidad"]);
+        $modeloDoctores->setCedula($_POST["cedula"]);
+        $modeloDoctores->setNombre($_POST["nombre"]);
+        $modeloDoctores->setApellido($_POST["apellido"]);
+        $modeloDoctores->setTelefono($_POST["telefono"]);
+
         $modeloUsuarios->setUsuario($_POST["usuario"]);
         $modeloUsuarios->setPassword($passwordEncrip);
         $modeloUsuarios->setCorreo($_POST["correo"]);
@@ -559,15 +567,25 @@ function registrarAdmin()
 
         $id_usuario = $modeloUsuarios->agregarUsuario($idUsuario);
 
+        // agregarUsuario() devuelve el mensaje de error si el INSERT falla.
+        // Antes ese texto se pasaba a setIdUsuario() y se mostraba como
+        // "El ID del usuario debe ser un número entero positivo".
+        if (is_string($id_usuario) || !ctype_digit((string)$id_usuario) || (int)$id_usuario <= 0) {
+            throw new \InvalidArgumentException(
+                is_string($id_usuario) && $id_usuario !== ''
+                    ? $id_usuario
+                    : 'No se pudo crear el usuario.'
+            );
+        }
 
-        $modeloDoctores->setNacionalidad($_POST["nacionalidad"]);
-        $modeloDoctores->setCedula($_POST["cedula"]);
-        $modeloDoctores->setNombre($_POST["nombre"]);
-        $modeloDoctores->setApellido($_POST["apellido"]);
-        $modeloDoctores->setTelefono($_POST["telefono"]);
         $modeloDoctores->setIdUsuario($id_usuario);
-
         $insercion = $modeloDoctores->registrarAdmin();
+
+        if (is_string($insercion)) {
+            // La ficha de personal no se creó: deshacer el usuario recién creado.
+            $modeloUsuarios->eliminarUsuarioNuevo((int)$id_usuario);
+            throw new \InvalidArgumentException($insercion);
+        }
 
         if (is_array($insercion) && $insercion[0] === "exito") {
             $modeloBitacora->setTabla("usuario");
