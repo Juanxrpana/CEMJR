@@ -341,7 +341,7 @@ class ModeloUsuarios extends ModelBase
             $this->beginTransaction();
             $imagenU = $this->getImagen();
             if ($this->validarUsuario(['usuario' => $this->getUsuario()])) {
-                throw new \Exception("Fallo el usuario ya existe...");
+                throw new \Exception("El nombre de usuario ya existe. Elige otro.");
             }
 
             $nombreImagen = is_array($imagenU) && !empty($imagenU['name'])
