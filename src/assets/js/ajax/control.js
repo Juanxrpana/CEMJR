@@ -147,6 +147,10 @@ const btnOpenModalPac = document.getElementById("btnOpenModalPac");
 const nota = document.getElementById("nota");
 const selectorPacietne = ".examplePaciente";
 
+// Filtro de la tabla de pacientes: "mios" para doctores, "todos" para admin.
+let filtroPacientes =
+  document.getElementById("filtroPacientes")?.dataset.modo || "todos";
+
 const id_rol_global = document.getElementById("id_rol_global").value;
 
 ///categoria///
@@ -574,7 +578,7 @@ const readPatients = async () => {
 
     initDataTable(
       selectorPacietne,
-      `${url}/listPacientesJS`,
+      `${url}/listPacientesJS${filtroPacientes === "mios" ? "?mis=1" : ""}`,
       columnsPacientes,
       (datosServer) => {
         console.log(datosServer);
@@ -855,6 +859,30 @@ const createPatients = async (form) => {
     alertError("Error", error);
   }
 };
+
+const actualizarBotonesFiltroPacientes = () => {
+  document
+    .querySelectorAll("#filtroPacientes [data-filtro]")
+    .forEach((btn) => {
+      const activo = btn.dataset.filtro === filtroPacientes;
+      btn.classList.toggle("btn-primary", activo);
+      btn.classList.toggle("btn-outline-primary", !activo);
+    });
+};
+
+document
+  .querySelectorAll("#filtroPacientes [data-filtro]")
+  .forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const nuevo = btn.dataset.filtro;
+      if (nuevo === filtroPacientes) return;
+      filtroPacientes = nuevo;
+      actualizarBotonesFiltroPacientes();
+      readPatients();
+    });
+  });
+
+actualizarBotonesFiltroPacientes();
 
 readPatients();
 

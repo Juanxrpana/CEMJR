@@ -18,7 +18,7 @@ class ModeloPacientes extends ModelBase
 	}
 
 
-	public function index($inicio = 0, $limite = 10, $buscar = '', $ordenColumna = 'id_paciente', $ordenDir = 'DESC')
+	public function index($inicio = 0, $limite = 10, $buscar = '', $ordenColumna = 'id_paciente', $ordenDir = 'DESC', $idUsuario = null, $idPersonal = null)
 	{
 		try {
 			
@@ -31,6 +31,11 @@ class ModeloPacientes extends ModelBase
 			if (!empty($buscar)) {
 				$sql .= " AND (cedula LIKE :buscar OR nombre LIKE :buscar OR apellido LIKE :buscar)";
 				$data['buscar'] = "%$buscar%";
+			}
+
+			$filtroMios = $this->condicionMisPacientes($idUsuario, $idPersonal, $data);
+			if ($filtroMios !== '') {
+				$sql .= " AND ({$filtroMios})";
 			}
 
 			$ordenColumna = in_array($ordenColumna, $this->columnasPermitidas) ? $ordenColumna : 'id_paciente';
@@ -120,7 +125,7 @@ class ModeloPacientes extends ModelBase
 	}
 
 	//nuevo metodo para calcular el total de registros para mostrar en datatable
-	public function contarTotalPacientes(string $estado, $buscar = '')
+	public function contarTotalPacientes(string $estado, $buscar = '', $idUsuario = null, $idPersonal = null)
 	{
 		$data = [
 			'estado' => $estado
@@ -131,10 +136,37 @@ class ModeloPacientes extends ModelBase
 			$data['buscar'] = "%$buscar%";
 		}
 
+		$filtroMios = $this->condicionMisPacientes($idUsuario, $idPersonal, $data);
+		if ($filtroMios !== '') {
+			$sql .= " AND ({$filtroMios})";
+		}
+
 		$this->setSQL($sql);
 		$resultado = $this->search($data, false);
 
 		return $resultado['total'] ?? 0;
+	}
+
+	/**
+	 * Condición de "Mis pacientes": pacientes con un control activo del
+	 * usuario o con una cita vigente/realizada del doctor.
+	 * Agrega los parámetros de bind a $data y devuelve la condición SQL.
+	 */
+	private function condicionMisPacientes($idUsuario, $idPersonal, array &$data): string
+	{
+		$condiciones = [];
+
+		if ($idUsuario !== null && (int)$idUsuario > 0) {
+			$condiciones[] = "EXISTS (SELECT 1 FROM control c WHERE c.id_paciente = paciente.id_paciente AND c.id_usuario = :id_usuario_mios AND c.estado = 'ACT')";
+			$data['id_usuario_mios'] = (int)$idUsuario;
+		}
+
+		if ($idPersonal !== null && (int)$idPersonal > 0) {
+			$condiciones[] = "EXISTS (SELECT 1 FROM cita ci WHERE ci.paciente_id_paciente = paciente.id_paciente AND ci.doctor = :id_personal_mios AND ci.estado IN ('Pendiente','Reservado','Realizadas'))";
+			$data['id_personal_mios'] = (int)$idPersonal;
+		}
+
+		return implode(' OR ', $condiciones);
 	}
 
 	//nuevo metodo para calcular el total de registros para mostrar en datatable

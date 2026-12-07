@@ -184,6 +184,22 @@ function listPacientesJS()
 	$draw = isset($_GET['draw']) && is_scalar($_GET['draw']) ? (int)$_GET['draw'] : 1;
 	$buscar = isset($_GET['search']['value']) ? $_GET['search']['value'] : '';
 
+	// "Mis pacientes": filtra por el usuario/doctor de la sesión, nunca por un
+	// ID enviado desde el navegador.
+	$soloMios = isset($_GET['mis']) && is_scalar($_GET['mis']) && $_GET['mis'] === '1';
+	$idUsuario = $soloMios ? (int)($_SESSION['id_usuario'] ?? 0) : null;
+	$idPersonal = $soloMios ? (int)($_SESSION['id_personal'] ?? 0) : null;
+
+	if ($soloMios && $idUsuario <= 0 && $idPersonal <= 0) {
+		responderJsonControl([
+			"draw"            => $draw,
+			"recordsTotal"    => 0,
+			"recordsFiltered" => 0,
+			"data"            => []
+		]);
+		exit;
+	}
+
 	// Mapeo estricto del orden visual de las columnas en el JS de Citas
 	$columnasMapeadas = ['cedula', 'nombre', 'fn', 'genero'];
 
@@ -197,12 +213,12 @@ function listPacientesJS()
 	$modeloPaciente = new ModeloPacientes();
 	$sanetizar = new ModeloSanetizarJSON();
 	$sanetizar->setHashKeys(['id_paciente']);
-	$pacientes = $modeloPaciente->index($inicio, $limite, $buscar, $ordenColumna, $ordenDir);
+	$pacientes = $modeloPaciente->index($inicio, $limite, $buscar, $ordenColumna, $ordenDir, $idUsuario, $idPersonal);
 	$data = $sanetizar->sanitizeRecursive($pacientes);
 
 
 	$totalRegistros = $modeloPaciente->contarTotalPacientes('ACT');
-	$totalFiltrados = !empty($buscar) ? $modeloPaciente->contarTotalPacientes('ACT', $buscar) : $totalRegistros;
+	$totalFiltrados = $modeloPaciente->contarTotalPacientes('ACT', $buscar, $idUsuario, $idPersonal);
 
 	responderJsonControl([
 		"draw"            => $draw,
