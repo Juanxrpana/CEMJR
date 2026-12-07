@@ -18,7 +18,7 @@
 
 **Mantenimiento:** una sola persona es dueña de este archivo y es la única que cambia `Estado` y `Disposición`. El resto del equipo aporta evidencia. No se crea otro tracker; la asignación se hace con issues.
 
-**Resumen:** 6 P0, 13 P1, 18 P2 y 11 P3 abiertos o en código; 3 riesgos aceptados.
+**Resumen:** 6 P0, 12 P1, 18 P2 y 11 P3 abiertos o en código; 3 riesgos aceptados.
 
 ---
 
@@ -39,7 +39,6 @@
 |---|---|---|---|---|---|---|
 | **DEF-P01** | P1 | Pacientes | En código | Pendiente | `update_paciente()` sigue devolviendo `$e->getMessage()` y el controlador lo publica; la prueba de dirección de 70.000 caracteres no se ejecutó | Mensaje genérico al cliente y detalle en `error_log`; ejecutar la prueba de longitud |
 | **SEC-01** | P1 | Facturación / tasa | Abierto | Pendiente | La tasa manual se guarda en la misma tabla y pasa a ser la oficial del día; la factura no guarda `id_tasa` ni origen; el fallback no caduca | Separar tasa oficial de aplicada, persistir `id_tasa` y origen en la factura, y limitar el fallback con confirmación registrada |
-| **CM-05** | P1 | Control médico | En código | Pendiente | La 016 está aplicada y registrada en el VPS (`2026-12-07 01:30:34`). De 63 patologías, 47 históricas quedaron sin `id_control` porque no tenían un control con la misma fecha; las nuevas sí se asocian. Falta probar un control nuevo | Crear un control con patología y verificar que se lee por `id_control` |
 | **CM-19** | P1 | Control médico | En código | Pendiente | Falta ejecutar con BD la prueba de inserción parcial | Ejecutar la prueba con dos inserciones y una fallida; verificar reversión |
 | **CM-02** | P1 | Control médico | En código | Pendiente | Falta probar entre usuarios con BD que un médico no accede a controles ajenos | Ejecutar el caso con dos médicos y adjuntar 403 |
 | **INV-10** | P1 | Inventario / hospitalización | En código | Pendiente | Falta ejecutar con BD la prueba de concurrencia de lotes | Ejecutar `tests/InventarioLotesTest.php` con dos conexiones y stock no negativo |

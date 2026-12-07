@@ -8,8 +8,8 @@
 
 **Criterio de cierre:** comando ejecutado + entorno + fecha + resultado. Sin esa evidencia, el ítem sigue abierto.
 
-**Resumen:** 24 ítems: 22 accionables, 1 verificado (`DEF-C02`) y 1 riesgo aceptado (`VPS-1.4`).  
-**Trabajo:** 16 se verifican (uno incluye una corrección menor), 6 requieren implementación o cambio de configuración, 1 verificado y 1 aceptado.
+**Resumen:** 24 ítems: 21 accionables, 2 verificados (`DEF-C02`, `CM-05`) y 1 riesgo aceptado (`VPS-1.4`).  
+**Trabajo:** 15 se verifican (uno incluye una corrección menor), 6 requieren implementación o cambio de configuración, 2 verificados y 1 aceptado.
 
 ---
 
@@ -29,7 +29,7 @@
 | ID | Código en ITEM.docx | Estado | Qué falta | Cómo se cierra |
 |---|---|---|---|---|
 | **DEF-P01** | Pacientes DEF-P01 | Verificar/corregir | `update_paciente()` sigue publicando `getMessage()`; la prueba de dirección de 70.000 caracteres no se ejecutó | Mensaje genérico al cliente y detalle en `error_log`; ejecutar la prueba de longitud |
-| **CM-05** | Control CM-05 | Verificar | La 016 está aplicada y registrada. De 63 patologías, 47 históricas quedaron sin `id_control` (no tenían control con la misma fecha); las nuevas sí se asocian. Falta la prueba funcional | Crear un control con patología y verificar lectura por `id_control` |
+| **CM-05** | Control CM-05 | Verificado | Backfill aplicado: 65 patologías, 7 históricas sin control porque no había control ese día. El control 92 tiene 2 patologías asociadas (Talón de aquiles y Gastroenteritis viral) | Evidencia: conteo 65/7 y consulta por `id_control` del control 92 |
 | **CM-19** | Control CM-19 | Verificar | Falta prueba con BD de inserción parcial y rollback | Ejecutar con dos inserciones y una fallida; verificar que no queden filas huérfanas |
 | **CM-02** | Control CM-02 | Verificar | Falta probar entre usuarios con BD que un médico no accede a controles ajenos | Ejecutar con dos médicos y adjuntar 403 |
 | **INV-10** | Inventario INV-10 | Verificar | Falta ejecutar la prueba de concurrencia de lotes con BD | Ejecutar `tests/InventarioLotesTest.php` con dos conexiones y stock no negativo |
@@ -61,10 +61,9 @@
 ## Orden de ataque
 
 ### Lote 1 — Evidencia de VPS (medio día)
-1. `CM-05` → probar lectura/inserción por `id_control` (016 ya aplicada y registrada).
-2. `VPS-BACKUP` → restaurar y registrar.
+1. `VPS-BACKUP` → restaurar y registrar.
 
-> La 016 ya está aplicada y registrada en el VPS. `DB-DEPLOY` sigue pendiente por el dump y el test de esquema, pero ya no bloquea la prueba de CM-05.
+> `CM-05` quedó verificado: 016 aplicada, 017 ejecutada y control 92 con patologías. `DB-DEPLOY` sigue pendiente por el dump y el test de esquema.
 
 ### Lote 2 — VPS-1.4 (riesgo aceptado, sin acción)
 `VPS-1.4` se mantiene como está: no se revoca DDL ni se saca la restauración web. Queda registrado en riesgos aceptados con revisión el 2027-03-07.
