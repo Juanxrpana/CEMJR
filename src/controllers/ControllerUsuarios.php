@@ -609,8 +609,14 @@ function registrarAdmin()
             exit;
         }
     } catch (InvalidArgumentException $e) {
+        error_log('registrarAdmin: ' . $e->getMessage());
         http_response_code(409);
         echo json_encode(['ok' => false, 'error' => $e->getMessage()]);
+        exit;
+    } catch (\Throwable $e) {
+        error_log('registrarAdmin (inesperado): ' . $e->getMessage());
+        http_response_code(500);
+        echo json_encode(['ok' => false, 'error' => 'Error interno al registrar el administrador.']);
         exit;
     }
 }
