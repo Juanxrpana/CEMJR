@@ -69,7 +69,9 @@ addEventListener("DOMContentLoaded", function () {
     tbody.innerHTML = items
       .map((item) => {
         const nombre = String(item.nombre || item.archivo || "");
-        const archivo = String(item.archivo || item.nombre || "");
+        const archivo = String(
+          item.archivo || item.archivos?.bd || item.nombre || "",
+        );
         const checksum = item.checksum
           ? " · <span class='text-success'>SHA-256</span>"
           : "";

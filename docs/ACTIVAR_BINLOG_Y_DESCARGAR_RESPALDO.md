@@ -107,7 +107,10 @@ Seguridad:
 
 - Solo Superadmin (permiso `consultar` sobre Mantenimiento).
 - Exige contraseña (`validarPBD`) y token CSRF, igual que generar o restaurar.
-- El nombre se valida contra `^[A-Za-z0-9._-]+\.zip$` y la ruta se confirma dentro de `BACKUP_DIR_COS`; no se puede pedir un archivo arbitrario.
+- Acepta dos formatos, ambos validados contra el directorio de respaldos:
+  - `*.zip` (respaldo creado desde la web) → se descarga tal cual.
+  - `cemjr_bd_*.sql.gz` (respaldo del cron) → se empaqueta al vuelo en un ZIP con `cemjr_bd_*.sql.gz`, `cemjr_segurity_*.sql.gz` y sus `.sha256`.
+- El nombre se valida con expresión regular y la ruta se confirma dentro de `BACKUP_DIR_COS`; no se puede pedir un archivo arbitrario.
 - La descarga queda registrada en bitácora.
 
 No se agregó el botón a **Nube** ni a **Importados**:

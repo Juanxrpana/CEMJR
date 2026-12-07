@@ -289,7 +289,14 @@ function descargarRespaldo($parametro)
 	}
 
 	$archivo = basename((string)($parametro[0] ?? ''));
-	if (!preg_match('/^[A-Za-z0-9._-]+\.zip$/', $archivo)) {
+
+	// Respaldos admitidos:
+	//  - *.zip            -> respaldo creado por el módulo web.
+	//  - cemjr_bd_*.sql.gz -> respaldo del cron (se descarga junto con segurity).
+	$esZip = preg_match('/^[A-Za-z0-9._-]+\.zip$/', $archivo) === 1;
+	$esSqlGz = preg_match('/^(cemjr_bd_[A-Za-z0-9._-]+)\.sql\.gz$/', $archivo, $coincidencia) === 1;
+
+	if (!$esZip && !$esSqlGz) {
 		http_response_code(404);
 		echo json_encode(['ok' => false, 'error' => 'Nombre de respaldo inválido.']);
 		exit;
@@ -298,11 +305,24 @@ function descargarRespaldo($parametro)
 	$base = realpath(BACKUP_DIR_COS);
 	$ruta = realpath(rtrim(BACKUP_DIR_COS, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . $archivo);
 
+	$rutaSeguridad = null;
+	if ($esSqlGz) {
+		$sufijo = substr($coincidencia[1], strlen('cemjr_bd_'));
+		$archivoSeguridad = 'cemjr_segurity_' . $sufijo . '.sql.gz';
+		$rutaSeguridad = realpath(rtrim(BACKUP_DIR_COS, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . $archivoSeguridad);
+	}
+
+	$rutaValida = static function ($ruta, $base) {
+		return $ruta !== false
+			&& $base !== false
+			&& strpos($ruta, rtrim($base, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR) === 0
+			&& is_file($ruta);
+	};
+
 	if (
 		$base === false
-		|| $ruta === false
-		|| strpos($ruta, rtrim($base, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR) !== 0
-		|| !is_file($ruta)
+		|| !$rutaValida($ruta, $base)
+		|| ($esSqlGz && !$rutaValida($rutaSeguridad, $base))
 	) {
 		http_response_code(404);
 		echo json_encode(['ok' => false, 'error' => 'El respaldo solicitado no existe.']);
@@ -319,18 +339,61 @@ function descargarRespaldo($parametro)
 		error_log('Mantenimiento: no se pudo registrar la descarga en bitácora (' . $e->getMessage() . ')');
 	}
 
+	// Para pares .sql.gz se entrega un ZIP con las dos bases y sus SHA-256.
+	$rutaDescarga = $ruta;
+	$nombreDescarga = basename($ruta);
+	$borrarTemporal = false;
+
+	if ($esSqlGz) {
+		if (!class_exists('ZipArchive')) {
+			http_response_code(500);
+			echo json_encode(['ok' => false, 'error' => 'El servidor no tiene la extensión ZIP para empaquetar el respaldo.']);
+			exit;
+		}
+
+		$temporal = tempnam(sys_get_temp_dir(), 'cemjr_dl_');
+		$zip = new ZipArchive();
+		if ($temporal === false || $zip->open($temporal, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
+			if ($temporal !== false) {
+				@unlink($temporal);
+			}
+			http_response_code(500);
+			echo json_encode(['ok' => false, 'error' => 'No se pudo preparar el respaldo para descarga.']);
+			exit;
+		}
+
+		$archivos = [$ruta, $rutaSeguridad];
+		foreach ($archivos as $archivoBase) {
+			$zip->addFile($archivoBase, basename($archivoBase));
+			if (is_file($archivoBase . '.sha256')) {
+				$zip->addFile($archivoBase . '.sha256', basename($archivoBase) . '.sha256');
+			}
+		}
+		$zip->close();
+
+		$sufijo = substr($coincidencia[1], strlen('cemjr_bd_'));
+		$rutaDescarga = $temporal;
+		$nombreDescarga = 'cemjr_' . $sufijo . '.zip';
+		$borrarTemporal = true;
+	}
+
 	while (ob_get_level() > 0) {
 		ob_end_clean();
 	}
 
 	header('Content-Type: application/zip');
-	header('Content-Disposition: attachment; filename="' . basename($ruta) . '"');
-	header('Content-Length: ' . filesize($ruta));
+	header('Content-Disposition: attachment; filename="' . $nombreDescarga . '"');
+	header('Content-Length: ' . filesize($rutaDescarga));
 	header('X-Content-Type-Options: nosniff');
 	header('Cache-Control: no-store');
 	header('Pragma: no-cache');
 
-	readfile($ruta);
+	readfile($rutaDescarga);
+
+	if ($borrarTemporal) {
+		@unlink($rutaDescarga);
+	}
+
 	exit;
 }
 
